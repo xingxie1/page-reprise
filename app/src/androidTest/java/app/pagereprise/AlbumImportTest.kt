@@ -99,8 +99,10 @@ class AlbumImportTest {
             ui.onNodeWithText("显示内容").performScrollTo().performClick()
             ui.onNodeWithText("忘记").performClick()
             ui.waitUntil(10000) { !model.busy && model.concepts.first { it.id == picked.id }.forgotten == picked.forgotten + 1 }
-            ui.onNodeWithText("再抽一条").performClick()
-            ui.onNodeWithText("记住").performClick()
+            val graded = ui.runOnIdle { requireNotNull(model.conceptDraw).id }
+            ui.onNodeWithText("再抽一条").assertIsEnabled().performClick()
+            ui.waitUntil(10000) { model.conceptDraw?.let { it.id != graded && it.remembered == null } == true }
+            ui.onNodeWithText("记住").assertIsEnabled().performClick()
             ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
             ui.onNodeWithText("‹ 返回").performClick()
             ui.onNodeWithTag("concept-scope:all").performClick().assertIsSelected()

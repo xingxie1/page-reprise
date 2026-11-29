@@ -229,6 +229,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     fun drawConcept() {
         if (busy) return
         val item = Concepts.draw(concepts, conceptSubject, conceptDraw?.concept, today) ?: return
+        message = null
         conceptDraw = ConceptDraw(item.id, item.version.id)
         page = Page.CONCEPT_REVIEW
     }
