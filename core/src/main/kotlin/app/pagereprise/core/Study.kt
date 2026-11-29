@@ -28,6 +28,7 @@ object Subjects {
     val main = linkedMapOf("math" to "数学", "english" to "英语", "cs" to "408", "politics" to "政治")
     val parts = linkedMapOf("cs-ds" to "数据结构", "cs-co" to "计算机组成原理", "cs-os" to "操作系统", "cs-net" to "计算机网络")
     val all = main + parts
+    val selectable = main.keys.filterNot { it == "cs" } + parts.keys
     fun name(key: String): String = all[key] ?: key
 }
 
@@ -73,7 +74,13 @@ data class Event(
         require(refs.size <= 512 && refs.all { UUID.fromString(it).toString() == it } && id !in refs)
         when (kind) {
             Kind.CREATE -> { require(id == card && value in Subjects.all && refs.isEmpty()); requireNotNull(body).checked() }
-            Kind.EDIT -> requireNotNull(body).checked()
+            Kind.EDIT -> {
+                requireNotNull(body).checked()
+                if (isConceptContent) {
+                    require(value in Subjects.selectable && body.answers.isEmpty() && number == null)
+                    require(if (id == card) refs.isEmpty() else refs.isNotEmpty())
+                }
+            }
             Kind.MOVE -> require(value in Subjects.all)
             Kind.TRASH -> require(base.matches(Regex("[0-9a-f]{64}")) && body == null)
             Kind.RESTORE -> require(refs.isNotEmpty() && body == null)

@@ -25,6 +25,7 @@ object Backup {
 
     fun write(output: OutputStream, owner: String, events: List<Event>, source: (String) -> InputStream) {
         val version = when {
+            events.any { it.isConceptContent } -> 5
             events.any { it.body?.knowledge != null } -> 4
             events.any { it.body?.readings != null } -> 3
             else -> 2
@@ -61,7 +62,7 @@ object Backup {
                         val buffer = java.io.ByteArrayOutputStream()
                         total += copyLimited(zip, buffer, manifestLimit)
                         val header = Codec.json.fromJson(buffer.toString("UTF-8"), BundleIndex::class.java)
-                        require(header.version in 1..4 && header.owner == owner) { "版本不兼容或不是当前账号的备份" }
+                        require(header.version in 1..5 && header.owner == owner) { "版本不兼容或不是当前账号的备份" }
                         require(header.events.size <= 150000)
                         header.events.forEach { it.checked() }
                         index = header

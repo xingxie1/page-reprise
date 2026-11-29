@@ -81,6 +81,42 @@ def invite(name):
     return email, password, session
 
 
+def check_concepts(owner, first, second, friend):
+    content = b"independent flashcard image fixture"
+    photo = hashlib.sha256(content).hexdigest()
+    card = str(uuid.uuid4())
+    now = int(time.time() * 1000)
+    body = dict(title="死锁的必要条件", solution="", pictures=[photo], answers=[], source="", tags=[],
+                readings=dict(questions={photo: "互斥、请求与保持、不可剥夺、循环等待。"}, answers={}))
+    root = dict(id=card, card=card, kind="EDIT", base="concept/content/v1", value="cs-os", at=now, body=body, refs=[])
+    recall = hashlib.sha256(b"concept/recall/v1").hexdigest()
+
+    def append(payload, token):
+        row = dict(owner=owner, card_id=card, event_id=payload["id"], payload=payload)
+        ok(request("/rest/v1/study_events?on_conflict=owner,event_id", public, token, [row],
+                   headers={"Prefer": "resolution=ignore-duplicates,return=minimal"}))
+
+    def read(token):
+        return [r["payload"] for r in json.loads(ok(request("/rest/v1/study_events?select=payload&card_id=eq." + card, public, token)))]
+
+    append(root, first)
+    path = "reprise-images/" + owner + "/" + photo
+    ok(request("/storage/v1/object/" + path, public, first, content, "image/jpeg"))
+    assert read(second) == [root]
+    assert ok(request("/storage/v1/object/authenticated/" + path, public, second)) == content
+    expected = [root]
+    for i, grade in enumerate(["right", "right", "right", "wrong"], start=1):
+        vote = dict(id=str(uuid.uuid4()), card=card, kind="REVIEW", base=recall, value=grade, at=now+i, refs=[])
+        append(vote, second if i % 2 else first)
+        append(vote, first)
+        expected.append(vote)
+    for token in (first, second):
+        assert sorted(read(token), key=lambda e: e["id"]) == sorted(expected, key=lambda e: e["id"])
+    assert read(friend) == []
+    assert request("/storage/v1/object/authenticated/" + path, public, friend)[0] in (400, 403, 404)
+    return photo
+
+
 if __name__ == "__main__":
     config = json.loads(subprocess.check_output(["supabase", "status", "-o", "json"], text=True))
     endpoint = config["API_URL"].rstrip("/")
@@ -120,5 +156,6 @@ if __name__ == "__main__":
     assert ok(request("/storage/v1/object/authenticated/" + remote, public, phone["access_token"])) == image
     assert json.loads(ok(request(route, public, friend["access_token"]))) == []
     assert request("/storage/v1/object/authenticated/" + remote, public, friend["access_token"])[0] in (400, 403, 404)
-    check_recycle_bin(who, access, friend["access_token"], photo)
-    print("Passed: invitations, sync, account isolation, restore, expiry, stale uploads and physical photo cleanup.")
+    concept_image = check_concepts(who, access, phone["access_token"], friend["access_token"])
+    check_recycle_bin(who, access, friend["access_token"], concept_image)
+    print("Passed invitations, cross-device concepts and scores, account isolation, restore, expiry and shared image retention.")
