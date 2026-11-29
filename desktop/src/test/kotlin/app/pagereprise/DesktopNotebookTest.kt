@@ -52,6 +52,55 @@ class DesktopNotebookTest {
         ui.waitUntil(10000) { !model.busy }
     }
 
+    @Test fun knowledgeNotesUseTheirOwnDraftsImagesSubjectsAndReviewFeedback() {
+        ui.onNodeWithTag("open-concepts").performClick()
+        ui.onNodeWithTag("concept-scope:all").assertIsSelected()
+        ui.onNodeWithTag("concept-scope:cs-os").performClick()
+        ui.onNodeWithTag("new-concept").performClick()
+        ui.onNodeWithTag("auto-transcribe-concept").assertIsOff()
+        paste(0x228822)
+        paste(0x224488)
+        val photos = model.editor.body.pictures
+        assertEquals(2, photos.size)
+        assertTrue(model.editor.body.answers.isEmpty())
+        ui.onNodeWithTag("concept-cue").performScrollTo().performTextInput("死锁的条件")
+        ui.runOnIdle { model.correctReading(ReadingPage(false, photos.first()), "互斥和循环等待") }
+        ui.onNodeWithText("仅存为本机草稿").performScrollTo().performClick()
+        ui.waitUntil(10000) { !model.busy && model.page == Page.CONCEPTS }
+        ui.onNodeWithText("继续录入 · 死锁的条件").performScrollTo().performClick()
+        ui.onNodeWithTag("save-card").performScrollTo().performClick()
+        ui.waitUntil(10000) { !model.busy && model.concepts.size == 1 }
+        val note = model.concepts.single()
+        ui.onNodeWithTag("concept-scope:math").performClick()
+        ui.onNodeWithTag("concept-draw").assertIsNotEnabled()
+        ui.onNodeWithTag("concept-scope:all").performClick()
+        ui.onNodeWithTag("concept-draw").performClick()
+        ui.onNodeWithText("互斥和循环等待").assertDoesNotExist()
+        ui.onNodeWithText("跳过，换一条").performClick()
+        assertNull(model.concepts.single().lastReview)
+        ui.onNodeWithText("显示内容").performClick()
+        ui.onNodeWithText("互斥和循环等待").assertExists()
+        val draw = model.conceptDraw!!
+        ui.onNodeWithText("忘记").performClick()
+        ui.waitUntil(10000) { !model.busy && model.concepts.single().forgotten == 1 }
+        ui.runOnIdle { model.rateConcept(draw, true) }
+        ui.waitUntil(10000) { !model.busy }
+        repeat(3) { i ->
+            ui.onNodeWithText("再抽一条").performClick()
+            ui.onNodeWithText("记住").performClick()
+            ui.waitUntil(10000) { !model.busy && model.concepts.single().remembered == i + 1 }
+        }
+        ui.onNodeWithText("‹ 返回").performClick()
+        ui.onNodeWithTag("concept-" + note.id).performClick()
+        ui.onNodeWithText("编辑知识点").performClick()
+        ui.onNodeWithTag("concept-cue").performTextReplacement("死锁的必要条件")
+        ui.onNodeWithTag("save-card").performScrollTo().performClick()
+        ui.waitUntil(10000) { !model.busy && model.concepts.single().cue == "死锁的必要条件" }
+        assertEquals(3, model.concepts.single().remembered)
+        assertTrue(model.cards.isEmpty())
+        assertTrue(model.dueCards.isEmpty())
+    }
+
     @Test fun questionTextOpensFirstAndCanBeComparedEditedAndExported() {
         ui.runOnIdle { model.newEditor("math") }
         paste(0x188090)

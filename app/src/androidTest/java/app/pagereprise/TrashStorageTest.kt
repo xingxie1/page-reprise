@@ -57,12 +57,14 @@ class TrashStorageTest {
                 db.execSQL("CREATE INDEX index_operations_owner_cardId ON operations(owner,cardId)")
                 db.execSQL("CREATE TABLE drafts (owner TEXT NOT NULL,draftId TEXT NOT NULL,subject TEXT NOT NULL,bodyJson TEXT NOT NULL,savedAt INTEGER NOT NULL,PRIMARY KEY(owner,draftId))")
                 db.execSQL("INSERT INTO operations VALUES(?,?,?,?,1)", arrayOf("owner",card.id,card.id,Codec.encode(card)))
+                db.execSQL("INSERT INTO drafts VALUES(?,?,?,?,?)", arrayOf("owner",newId(),"math",Codec.json.toJson(card.body),card.at))
                 db.version = 1
             }
             val upgraded = Room.databaseBuilder(context, StudyDatabase::class.java, name).build()
             try {
                 assertEquals(card, Codec.decode(upgraded.journal().entries("owner").single().payload))
                 assertTrue(upgraded.journal().discardedImages("owner").isEmpty())
+                assertFalse(upgraded.journal().drafts("owner").single().concept)
             } finally { upgraded.close() }
         } finally { context.deleteDatabase(name) }
     }

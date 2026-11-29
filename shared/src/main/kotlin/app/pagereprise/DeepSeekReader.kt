@@ -24,8 +24,10 @@ import kotlin.coroutines.resumeWithException
 
 data class Transcription(val markdown: String, val knowledgePoint: String? = null)
 
+enum class ImageRole { QUESTION, ANSWER, CONCEPT }
+
 fun interface ImageTranscriber {
-    suspend fun transcribe(key: String, image: File, answer: Boolean, subject: String): Transcription
+    suspend fun transcribe(key: String, image: File, role: ImageRole, subject: String): Transcription
 }
 
 internal object ReadingPrompts {
@@ -33,6 +35,9 @@ internal object ReadingPrompts {
         requireNotNull(javaClass.getResourceAsStream("/reading/transcription.md")).bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
     val system get() = document.substringAfter("## 通用规则").substringBefore("## 题干图").trim()
+    val concept by lazy {
+        requireNotNull(javaClass.getResourceAsStream("/reading/concept.md")).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
     fun page(answer: Boolean, subject: String): String {
         val role = if (answer) document.substringAfter("## 答案图") else document.substringAfter("## 题干图").substringBefore("## 答案图")
         return role.trim() + (Subjects.all[subject]?.let { "\n本科目为" + it + "。" } ?: "")
@@ -42,12 +47,15 @@ internal object ReadingPrompts {
 class DeepSeekReader internal constructor(private val http: OkHttpClient = OkHttpClient.Builder()
     .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
     .callTimeout(120, TimeUnit.SECONDS).readTimeout(100, TimeUnit.SECONDS).build()) : ImageTranscriber {
-    override suspend fun transcribe(key: String, image: File, answer: Boolean, subject: String): Transcription = withContext(Dispatchers.IO) {
+    override suspend fun transcribe(key: String, image: File, role: ImageRole, subject: String): Transcription = withContext(Dispatchers.IO) {
         require(image.isFile && image.length() in 1L..Backup.imageLimit.toLong()) { "题图暂不可用，请同步原图或裁切后重试" }
         val data = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(image.readBytes())
-        val content = listOf(mapOf("type" to "text", "text" to ReadingPrompts.page(answer, subject)),
+        val instruction = if (role == ImageRole.CONCEPT) "转写这张知识点笔记。" + (Subjects.all[subject]?.let { "科目为" + it + "。" }.orEmpty())
+            else ReadingPrompts.page(role == ImageRole.ANSWER, subject)
+        val content = listOf(mapOf("type" to "text", "text" to instruction),
             mapOf("type" to "image_url", "image_url" to mapOf("url" to data, "detail" to "original")))
-        val messages = listOf(mapOf("role" to "system", "content" to ReadingPrompts.system), mapOf("role" to "user", "content" to content))
+        val messages = listOf(mapOf("role" to "system", "content" to if (role == ImageRole.CONCEPT) ReadingPrompts.concept else ReadingPrompts.system),
+            mapOf("role" to "user", "content" to content))
         val json = Codec.json.toJson(mapOf("model" to "deepseek-flash", "messages" to messages, "stream" to false,
             "thinking" to mapOf("type" to "disabled"), "response_format" to mapOf("type" to "json_object"), "max_tokens" to 8192))
         val request = Request.Builder().url("https://api.deepseek.com/chat/completions").header("Authorization", "Bearer " + key)

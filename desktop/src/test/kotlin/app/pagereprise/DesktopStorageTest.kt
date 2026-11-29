@@ -82,6 +82,39 @@ class DesktopStorageTest {
         }
     }
 
+    @Test fun conceptBackupMergesAcrossInstallationsAndKeepsAPhotoAfterAQuestionExpires() = runBlocking {
+        val source = StudyPlatform(temp.newFolder())
+        val target = StudyPlatform(temp.newFolder())
+        val owner = "local:" + newId()
+        val raw = "shared image".toByteArray()
+        val hash = digest(raw)
+        try {
+            source.media(owner).accept(hash, raw.inputStream())
+            val root = Concepts.create("cs-os", Body(pictures = listOf(hash)).withReading(false, hash, "定义").withSuggestedTopic(false, hash, "死锁"))
+            val note = Concepts.concept(listOf(root))!!
+            val rated = note.rate(newId(), false)
+            val question = Event.create("math", Body(pictures = listOf(hash)))
+            val mark = Library.card(listOf(question))!!.trash()
+            source.store.merge(owner, listOf(root, rated, question, mark), true)
+            source.store.maintain(owner, mark.at + TRASH_LIFETIME)
+            assertTrue(source.media(owner).file(hash).isFile)
+            val events = source.store.dao.entries(owner).map { Codec.decode(it.payload) }
+            val zip = ByteArrayOutputStream()
+            Backup.write(zip, owner, events) { source.media(owner).file(it).inputStream() }
+            Backup.preview(zip.toByteArray().inputStream(), owner, target.cacheDir).use { staged ->
+                assertEquals(5, staged.index.version)
+                repeat(2) { target.store.importWithImages(owner, staged.index.events) { staged.directory.resolve(it).inputStream() } }
+            }
+            val restored = target.store.dao.entries(owner).map { Codec.decode(it.payload) }
+            val copy = Concepts.project(restored).single()
+            assertEquals(Concepts.project(events), listOf(copy))
+            assertEquals("死锁", copy.cue)
+            assertEquals(1, copy.forgotten)
+            assertTrue(Library.project(restored).isEmpty())
+            assertArrayEquals(raw, target.media(owner).file(hash).readBytes())
+        } finally { source.store.close(); target.store.close() }
+    }
+
     @Test fun desktopSessionSurvivesRestartUnderCurrentWindowsUser() {
         val path = File(temp.newFolder(), "session.dpapi")
         val session = Session("https://example.test", "public-key", "test@example.test", newId(), "sample-access", "sample-refresh", 123)
@@ -90,5 +123,24 @@ class DesktopStorageTest {
         assertEquals(session, Vault(path).read())
         Vault(path).write(null)
         assertNull(Vault(path).read())
+    }
+
+    @Test fun versionTwoDraftsRemainInTheQuestionBookAfterUpgrade() = runBlocking {
+        val directory = temp.newFolder()
+        Class.forName("org.sqlite.JDBC")
+        java.sql.DriverManager.getConnection("jdbc:sqlite:" + File(directory, "circulation.db").absolutePath).use { db ->
+            db.createStatement().use {
+                it.execute("CREATE TABLE drafts(owner TEXT NOT NULL, draftId TEXT NOT NULL, subject TEXT NOT NULL, bodyJson TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY(owner,draftId))")
+                it.execute("INSERT INTO drafts VALUES('owner','old','math','{}',1)")
+                it.execute("PRAGMA user_version=2")
+            }
+        }
+        Store(directory).use { store ->
+            assertFalse(store.dao.drafts("owner").single().concept)
+            store.dao.saveDraft(Draft("owner", "new", "math", "{}", 2, concept = true))
+        }
+        Store(directory).use { store ->
+            assertEquals(listOf(true, false), store.dao.drafts("owner").map { it.concept })
+        }
     }
 }

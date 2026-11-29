@@ -18,7 +18,7 @@ internal fun ReadingEditor(model: StudyModel, target: ReadingPage) {
     val error = model.readingError(target)
     val topicOnly = saved != null
     val canRequest = !topicOnly || (model.editor.body.knowledge?.manual == null && model.editor.body.suggestedTopic == null)
-    val action = if (topicOnly) "补识别知识点" else if (error == null) "识别这张图" else "重试识别"
+    val action = when { topicOnly && model.editor.concept -> "补识别回忆提示"; topicOnly -> "补识别知识点"; error == null -> "识别这张图"; else -> "重试识别" }
     if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     if (model.recognizing(target)) Text("正在识别…", color = MaterialTheme.colorScheme.primary)
     else if (saved != null) ReadingMarkdown(saved, model.readingSize)
@@ -34,7 +34,7 @@ internal fun ReadingEditor(model: StudyModel, target: ReadingPage) {
     }) { needsKey = false }
     if (editing) {
         var text by remember { mutableStateOf(saved.orEmpty()) }
-        AlertDialog(onDismissRequest = { editing = false }, title = { Text(if (target.answer) "校对答案文字" else "校对题目文字") },
+        AlertDialog(onDismissRequest = { editing = false }, title = { Text(when { model.editor.concept -> "校对知识点文字"; target.answer -> "校对答案文字"; else -> "校对题目文字" }) },
             text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(max = 320.dp), minLines = 5, label = { Text("Markdown 原文") }) },
             confirmButton = { TextButton(onClick = { if (model.correctReading(target, text)) editing = false }) { Text("应用校对") } },
             dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } })

@@ -52,7 +52,9 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                         Spacer(Modifier.weight(1f))
                         val shownFocus = if (model.page == Page.BOOK && bookTurn.showTarget) bookTurn.target == 1 else model.focus
                         Text(if (model.page == Page.HOME) "PAGE REPRISE" else when(model.page) {
-                            Page.EDITOR -> "录题工作台"; Page.SETTINGS -> "账号与数据"; Page.ISSUES -> "待核对"
+                            Page.EDITOR -> if (model.editor.concept) "知识点库" else "录题工作台"
+                            Page.SETTINGS -> "账号与数据"; Page.ISSUES -> "待核对"
+                            Page.CONCEPTS, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> "知识点复习"
                             Page.TODAY -> "今日复习"
                             Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
                             else -> Subjects.name(model.subject) + if (shownFocus) " · 永久重点本" else " · 普通错题本"
@@ -68,6 +70,9 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                             Page.TODAY -> TodayScreen(model, todayList)
                             Page.BOOK -> Book(model, bookTurn)
                             Page.REVIEW -> Review(model)
+                            Page.CONCEPTS -> ConceptLibraryScreen(model)
+                            Page.CONCEPT_DETAIL -> ConceptDetail(model)
+                            Page.CONCEPT_REVIEW -> ConceptReview(model)
                             Page.DETAIL -> {
                                 val card = model.cards.firstOrNull { it.id == model.selected }
                                 if (card != null) Details(model, card)
@@ -87,7 +92,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         if (model.updates?.installing == true) AlertDialog(onDismissRequest = {}, title = { Text("正在安装更新") },
             text = { Text("请等待系统完成安装。") }, confirmButton = {})
         if (leave) AlertDialog(onDismissRequest = { leave = false }, title = { Text("离开当前编辑？") },
-            text = { Text(if (model.editor.card == null) "可以暂存为本机草稿，之后再选科、补图。" else "未保存的改动不会写入题目。") },
+            text = { Text(if (model.editor.card == null) "可以暂存为本机草稿，之后再选科、补图。" else "可以保存改动后离开。") },
             confirmButton = { TextButton(onClick = { leave = false; if (model.editor.card == null) model.saveDraft() else model.saveCard() }) { Text(if (model.editor.card == null) "暂存离开" else "保存离开") } },
             dismissButton = { TextButton(onClick = { leave = false; model.back() }) { Text("放弃改动") } })
         platformDialogs()
@@ -135,7 +140,12 @@ private fun Home(model: StudyModel) {
                     }
                 }
             }
-            item { Button(onClick = { model.newEditor() }, modifier = Modifier.fillMaxWidth().testTag("new-card")) { Text("＋  录入一道题") } }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { model.newEditor() }, modifier = Modifier.weight(1f).testTag("new-card")) { Text("＋  录入一道题") }
+                    OutlinedButton(onClick = model::openConcepts, modifier = Modifier.weight(1f).testTag("open-concepts")) { Text("知识点复习") }
+                }
+            }
             item { Heading("我的题本") }
             items(model.subjects.chunked(columns)) { keys ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -162,8 +172,9 @@ private fun Home(model: StudyModel) {
                 }
             }
             if (model.cards.any { it.conflict }) item { OutlinedButton(onClick = model::issues) { Text("核对双端记录 · " + model.cards.count { it.conflict } + " 题") } }
-            if (model.drafts.isNotEmpty()) item { Heading("本机草稿", "未入本，不排期，不上传。") }
-            items(model.drafts, key = { it.draftId }) { draft ->
+            val questionDrafts = model.drafts.filterNot { it.concept }
+            if (questionDrafts.isNotEmpty()) item { Heading("本机草稿", "未入本，不排期，不上传。") }
+            items(questionDrafts, key = { it.draftId }) { draft ->
                 val body = remember(draft.bodyJson) { Codec.json.fromJson(draft.bodyJson, Body::class.java) }
                 TextButton(onClick = { model.draft(draft) }) { Text("继续录入  ·  " + body.knowledgePoint.ifBlank { body.title }.ifBlank { "图片草稿" }.take(40)) }
             }

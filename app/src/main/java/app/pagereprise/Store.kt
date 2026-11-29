@@ -41,8 +41,8 @@ interface Journal : StudyJournal {
     override suspend fun finishImage(owner: String, hash: String)
 }
 
-@Database(entities = [Entry::class, Draft::class, DiscardedImage::class], version = 2, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [Entry::class, Draft::class, DiscardedImage::class], version = 3, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 abstract class StudyDatabase : RoomDatabase() {
     abstract fun journal(): Journal
 }

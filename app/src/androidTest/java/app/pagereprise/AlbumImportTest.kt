@@ -80,6 +80,31 @@ class AlbumImportTest {
             select("＋ 添加答案图", null) { !model.busy }
             assertEquals(pictures, model.editor.body.pictures)
             assertEquals(1, model.editor.body.answers.size)
+            ui.runOnIdle { model.home() }
+            ui.onNodeWithTag("open-concepts").performClick()
+            ui.onNodeWithTag("concept-scope:cs-net").performScrollTo().performClick()
+            ui.onNodeWithTag("new-concept").performClick()
+            ui.onNodeWithTag("auto-transcribe-concept").assertIsOff()
+            select("＋ 添加知识点图片", stem) { model.editor.body.pictures.size == 2 && !model.busy }
+            assertEquals(pictures, model.editor.body.pictures)
+            assertTrue(model.editor.body.answers.isEmpty())
+            ui.onNodeWithTag("concept-cue").performScrollTo().performTextInput("滑动窗口的用途")
+            val id = model.editor.draft
+            val cardsBefore = model.cards
+            ui.onNodeWithTag("save-card").performScrollTo().performClick()
+            ui.waitUntil(10000) { !model.busy && model.concepts.any { it.id == id } }
+            ui.onNodeWithTag("concept-draw").performScrollTo().performClick()
+            val picked = model.concepts.first { it.id == model.conceptDraw?.concept }
+            assertEquals("cs-net", picked.subject)
+            ui.onNodeWithText("显示内容").performScrollTo().performClick()
+            ui.onNodeWithText("忘记").performClick()
+            ui.waitUntil(10000) { !model.busy && model.concepts.first { it.id == picked.id }.forgotten == picked.forgotten + 1 }
+            ui.onNodeWithText("再抽一条").performClick()
+            ui.onNodeWithText("记住").performClick()
+            ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
+            ui.onNodeWithText("‹ 返回").performClick()
+            ui.onNodeWithTag("concept-scope:all").performClick().assertIsSelected()
+            assertEquals(cardsBefore, model.cards)
         } finally { images.forEach { resolver.delete(it, null, null) } }
     }
 }

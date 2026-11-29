@@ -18,10 +18,57 @@ import org.junit.rules.TemporaryFolder
 class ReadingWorkflowTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun knowledgeImageChoiceUsesItsOwnPromptAndKeepsManualCorrections() = runBlocking {
+        val platform = StudyPlatform(temp.newFolder())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val roles = mutableListOf<ImageRole>()
+        val reader = ImageTranscriber { _, _, role, subject ->
+            assertEquals("cs-os", subject)
+            roles += role
+            Transcription("等待其他进程持有的资源。", "死锁的必要条件")
+        }
+        val bytes = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(50, 32, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
+        val file = InputFile(bytes::inputStream)
+        try {
+            withContext(Dispatchers.Main) {
+                val model = StudyModel(platform, scope, reader)
+                suspend fun until(done: () -> Boolean) = withTimeout(10000) { while (!done()) delay(10) }
+                until { model.ready }
+                assertTrue(model.setReadingKey("test-key-" + newId()))
+                model.setAutomaticReading(true, concept = false)
+                model.openConcepts()
+                model.selectConceptSubject("cs-os")
+                model.shared(listOf(file))
+                until { !model.busy && model.editor.concept && model.editor.body.pictures.isNotEmpty() }
+                assertTrue(roles.isEmpty())
+                model.setAutomaticReading(true, concept = true)
+                model.shared(listOf(file))
+                until { !model.busy && model.readingCount == 0 && roles.isNotEmpty() }
+                val hash = model.editor.body.pictures.first()
+                assertEquals(listOf(ImageRole.CONCEPT), roles)
+                assertEquals("死锁的必要条件", model.editor.body.conceptCue)
+                assertTrue(model.editor.body.answers.isEmpty())
+                model.setAutomaticReading(false, concept = true)
+                assertTrue(model.automaticReadingFor(false))
+                assertTrue(model.correctReading(ReadingPage(false, hash), "校对后的笔记"))
+                model.saveCard()
+                until { !model.busy && model.concepts.size == 1 }
+                val note = model.concepts.single()
+                assertEquals("校对后的笔记", note.body.reading(false, hash))
+                assertTrue(model.cards.isEmpty())
+                model.editConcept(note)
+                assertEquals(0, model.readingCount)
+                assertEquals(1, roles.size)
+                model.close()
+            }
+        } finally { scope.cancel(); platform.store.close() }
+    }
+
     @Test fun requestUsesOneImageRolePromptAndCurrentOfficialModel() {
         val file = temp.newFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
         var status = 200
         var reason = "stop"
+        var role = ImageRole.ANSWER
         var result = """{"markdown":"阅读稿","knowledge_point":"数列极限"}"""
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
@@ -35,7 +82,11 @@ class ReadingWorkflowTest {
             assertTrue(messages[0].asJsonObject["content"].asString.contains("〔待核对〕"))
             val parts = messages[1].asJsonObject.getAsJsonArray("content")
             assertEquals(2, parts.size())
-            assertTrue(parts[0].asJsonObject["text"].asString.contains("参考答案"))
+            if (role == ImageRole.CONCEPT) {
+                assertEquals(ReadingPrompts.concept, messages[0].asJsonObject["content"].asString)
+                assertTrue(parts[0].asJsonObject["text"].asString.contains("知识点笔记"))
+                assertTrue(parts[0].asJsonObject["text"].asString.contains("数学"))
+            } else assertTrue(parts[0].asJsonObject["text"].asString.contains("参考答案"))
             val image = parts[1].asJsonObject.getAsJsonObject("image_url")
             assertEquals("data:image/jpeg;base64,AQID", image["url"].asString)
             assertEquals("original", image["detail"].asString)
@@ -43,7 +94,9 @@ class ReadingWorkflowTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("test")
                 .body(Codec.json.toJson(mapOf("choices" to choices)).toResponseBody()).build()
         }.build()
-        fun read() = runBlocking { DeepSeekReader(client).transcribe("fixture", file, true, "math") }
+        fun read() = runBlocking { DeepSeekReader(client).transcribe("fixture", file, role, "math") }
+        assertEquals(Transcription("阅读稿", "数列极限"), read())
+        role = ImageRole.CONCEPT
         assertEquals(Transcription("阅读稿", "数列极限"), read())
         for (point in listOf("null", "[]", "\"未知\"", "\"" + "过长".repeat(30) + "\"")) {
             result = """{"markdown":"保留原文","knowledge_point":""" + point + "}"
@@ -113,7 +166,8 @@ class ReadingWorkflowTest {
         var gate = CompletableDeferred<Unit>()
         val roles = mutableListOf<Boolean>()
         val fakeKey = "local-test-" + newId()
-        val reader = ImageTranscriber { key, image, answer, _ ->
+        val reader = ImageTranscriber { key, image, role, _ ->
+            val answer = role == ImageRole.ANSWER
             assertEquals(fakeKey, key)
             assertTrue(image.isFile)
             roles.add(answer)
@@ -188,7 +242,7 @@ class ReadingWorkflowTest {
         platform.vault.saveReadingKey(owner, "fixture-existing-key")
         val roles = mutableListOf<Boolean>()
         val wait = CompletableDeferred<Unit>()
-        val reader = ImageTranscriber { _, _, answer, _ -> roles.add(answer); wait.await(); Transcription("已识别", "图的遍历") }
+        val reader = ImageTranscriber { _, _, role, _ -> roles.add(role == ImageRole.ANSWER); wait.await(); Transcription("已识别", "图的遍历") }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         fun image(color: Int): InputFile {
             val bitmap = BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB).apply { setRGB(12, 15, color) }

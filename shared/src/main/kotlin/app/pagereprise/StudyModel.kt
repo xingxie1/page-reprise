@@ -8,14 +8,16 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.time.LocalDate
 
-enum class Page { HOME, TODAY, BOOK, REVIEW, DETAIL, EDITOR, SETTINGS, ISSUES, TRASH }
+enum class Page { HOME, TODAY, BOOK, REVIEW, DETAIL, EDITOR, SETTINGS, ISSUES, TRASH, CONCEPTS, CONCEPT_DETAIL, CONCEPT_REVIEW }
 data class Turn(val card: String, val round: String)
+data class ConceptDraw(val concept: String, val version: String, val id: String = newId(), val remembered: Boolean? = null)
 data class AnswerShare(val editorId: String, val serial: Int)
 data class ViewedPhoto(val hash: String, val label: String)
 data class ReadingPage(val answer: Boolean, val hash: String)
-private data class SharedImages(val account: String, val files: List<InputFile>, val readingTicket: Long?)
+private data class SharedImages(val account: String, val files: List<InputFile>, val concept: Boolean, val readingTicket: Long?)
 data class Editor(val draft: String = newId(), val card: String? = null, val subject: String = "",
-    val body: Body = Body(), val parents: List<String> = emptyList(), val back: Page = Page.HOME)
+    val body: Body = Body(), val parents: List<String> = emptyList(), val back: Page = Page.HOME, val concept: Boolean = false)
+private data class LibrarySnapshot(val cards: List<Card>, val concepts: List<Concept>, val drafts: List<Draft>, val pending: Int)
 
 class StudyModel(private val platform: StudyPlatform, private val scope: CoroutineScope,
     private val reader: ImageTranscriber = DeepSeekReader()) {
@@ -33,13 +35,16 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     private val choicePreference get() = "auto-transcribe:" + owner
     private fun savedReadingChoice() = prefs.getLong(choicePreference, if (hasReadingKey) 1L else 0L) != 0L
     private var readingChoice by mutableStateOf(savedReadingChoice())
-    val automaticReading get() = hasReadingKey && readingChoice
+    private val conceptChoicePreference get() = "auto-transcribe-concepts:" + owner
+    private var conceptReadingChoice by mutableStateOf(prefs.getLong(conceptChoicePreference, 0L) != 0L)
+    fun automaticReadingFor(concept: Boolean) = hasReadingKey && if (concept) conceptReadingChoice else readingChoice
+    val automaticReading get() = automaticReadingFor(page == Page.EDITOR && editor.concept)
     private var readingRevision = 0L
-    private fun readingTicket() = readingRevision.takeIf { automaticReading }
-    fun setAutomaticReading(enabled: Boolean) {
-        prefs.putLong(choicePreference, if (enabled) 1L else 0L)
-        if (enabled != readingChoice) readingRevision++
-        readingChoice = enabled
+    private fun readingTicket(concept: Boolean = page == Page.EDITOR && editor.concept) = readingRevision.takeIf { automaticReadingFor(concept) }
+    fun setAutomaticReading(enabled: Boolean, concept: Boolean = page == Page.EDITOR && editor.concept) {
+        prefs.putLong(if (concept) conceptChoicePreference else choicePreference, if (enabled) 1L else 0L)
+        if (enabled != (if (concept) conceptReadingChoice else readingChoice)) readingRevision++
+        if (concept) conceptReadingChoice = enabled else readingChoice = enabled
         if (!enabled) stopReading()
     }
     var readingSize by mutableIntStateOf(prefs.getLong("reading-size", 17).toInt().coerceIn(15, 25)); private set
@@ -55,6 +60,10 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     fun recognizing(page: ReadingPage) = page in readingJobs
     val media get() = platform.media(owner)
     var cards by mutableStateOf(emptyList<Card>()); private set
+    var concepts by mutableStateOf(emptyList<Concept>()); private set
+    var conceptSubject by mutableStateOf<String?>(null); private set
+    var selectedConcept by mutableStateOf(""); private set
+    var conceptDraw by mutableStateOf<ConceptDraw?>(null); private set
     var discarded by mutableStateOf(emptyList<Card>()); private set
     var drafts by mutableStateOf(emptyList<Draft>()); private set
     var pending by mutableIntStateOf(0); private set
@@ -99,7 +108,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     private var refreshNumber = 0
     private var again = false
     private val shares = ArrayDeque<SharedImages>()
-    val selectable = Subjects.main.keys.filterNot { it == "cs" } + Subjects.parts.keys
+    val selectable = Subjects.selectable
     val subjects get() = if ((cards + discarded).any { it.subject == "cs" }) Subjects.all.keys.toList() else selectable
     val dueCards by derivedStateOf { Library.due(cards, today) }
     val waitingForLibrary get() = !ready || (session != null && lastSync == 0L && cards.isEmpty())
@@ -125,11 +134,13 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         val snapshot = withContext(Dispatchers.IO) {
             store.maintain(scope)?.let { platform.scheduleCleanup(scope, it) }
             val rows = store.dao.entries(scope)
-            Triple(Library.project(rows.map { Codec.decode(it.payload) }), store.dao.drafts(scope), rows.count { it.pending })
+            val events = rows.map { Codec.decode(it.payload) }
+            LibrarySnapshot(Library.project(events), Concepts.project(events), store.dao.drafts(scope), rows.count { it.pending })
         }
         if (owner != scope || ticket != refreshNumber) return
-        cards = snapshot.first.filterNot { it.trashed }
-        discarded = snapshot.first.filter { (it.expiresAt ?: 0L) > System.currentTimeMillis() }
+        cards = snapshot.cards.filterNot { it.trashed }
+        discarded = snapshot.cards.filter { (it.expiresAt ?: 0L) > System.currentTimeMillis() }
+        concepts = snapshot.concepts
         expiryJob?.cancel()
         discarded.mapNotNull { it.expiresAt }.minOrNull()?.let { next ->
             expiryJob = this.scope.launch {
@@ -137,8 +148,8 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
                 if (owner == scope) reload()
             }
         }
-        drafts = snapshot.second
-        pending = snapshot.third
+        drafts = snapshot.drafts
+        pending = snapshot.pending
         lastSync = prefs.getLong("synced:" + scope, 0)
         ready = true
     }
@@ -208,12 +219,49 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     fun settings() { page = Page.SETTINGS }
     fun issues() { page = Page.ISSUES }
     fun detail(card: Card) { subject = card.subject; focus = card.plan.focus; selected = card.id; page = Page.DETAIL }
+    fun openConcepts() { page = Page.CONCEPTS }
+    fun selectConceptSubject(key: String?) {
+        require(key == null || key in selectable)
+        if (key != conceptSubject) conceptDraw = null
+        conceptSubject = key
+    }
+    fun showConcept(item: Concept) { selectedConcept = item.id; page = Page.CONCEPT_DETAIL }
+    fun drawConcept() {
+        if (busy) return
+        val item = Concepts.draw(concepts, conceptSubject, conceptDraw?.concept, today) ?: return
+        conceptDraw = ConceptDraw(item.id, item.version.id)
+        page = Page.CONCEPT_REVIEW
+    }
+    fun rateConcept(draw: ConceptDraw, remembered: Boolean) = perform {
+        if (page != Page.CONCEPT_REVIEW || conceptDraw != draw || draw.remembered != null) return@perform
+        val recorded = store.transaction {
+            val existing = store.dao.existing(owner, draw.id)
+            if (existing != null) Codec.decode(existing.payload).value == "right"
+            else {
+                val item = requireNotNull(Concepts.concept(store.dao.item(owner, draw.concept).map { Codec.decode(it.payload) }))
+                require(!item.conflict && item.version.id == draw.version) { "知识点内容已更新，请重新抽取" }
+                store.merge(owner, listOf(item.rate(draw.id, remembered)), true)
+                remembered
+            }
+        }
+        conceptDraw = draw.copy(remembered = recorded)
+        updated()
+    }
+    fun resolveConcept(item: Concept, version: Event) = perform {
+        store.transaction {
+            val fresh = requireNotNull(Concepts.concept(store.dao.item(owner, item.id).map { Codec.decode(it.payload) }))
+            require(fresh.versions == item.versions && version in fresh.versions) { "版本已更新，请重新核对" }
+            store.merge(owner, listOf(fresh.edit(version.value, requireNotNull(version.body))), true)
+        }
+        updated()
+    }
     fun home() { page = Page.HOME }
     fun back() {
         if (busy) return
         page = when(page) {
             Page.REVIEW -> reviewOrigin
             Page.DETAIL, Page.TRASH -> Page.BOOK
+            Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> Page.CONCEPTS
             Page.EDITOR -> editor.back
             else -> Page.HOME
         }
@@ -263,16 +311,30 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         editor = Editor(card = card.id, subject = card.subject, body = card.body, parents = card.edits.map { it.id }, back = Page.DETAIL)
         page = Page.EDITOR
     }
+    fun newConcept(key: String? = conceptSubject) {
+        editor = Editor(subject = key?.takeIf { it in selectable }.orEmpty(), back = Page.CONCEPTS, concept = true)
+        page = Page.EDITOR
+    }
+    fun editConcept(item: Concept) {
+        selectedConcept = item.id
+        editor = Editor(card = item.id, subject = item.subject, body = item.body, parents = item.versions.map { it.id },
+            back = Page.CONCEPT_DETAIL, concept = true)
+        page = Page.EDITOR
+    }
     fun draft(record: Draft) {
-        editor = Editor(draft = record.draftId, subject = record.subject.takeIf { it in selectable }.orEmpty(), body = Codec.json.fromJson(record.bodyJson, Body::class.java))
+        editor = Editor(draft = record.draftId, subject = record.subject.takeIf { it in selectable }.orEmpty(),
+            body = Codec.json.fromJson(record.bodyJson, Body::class.java), concept = record.concept, back = if (record.concept) Page.CONCEPTS else Page.HOME)
         page = Page.EDITOR
     }
     fun resumeEditor(snapshot: String, account: String?) {
         if (owner != account || page != Page.HOME) return
         val saved = Codec.json.fromJson(snapshot, Editor::class.java)
         editor = if (saved.card == null && saved.subject !in selectable) saved.copy(subject = "") else saved
-        selected = saved.card.orEmpty()
-        if (saved.subject in Subjects.all) subject = saved.subject
+        if (saved.concept) selectedConcept = saved.card.orEmpty()
+        else {
+            selected = saved.card.orEmpty()
+            if (saved.subject in Subjects.all) subject = saved.subject
+        }
         page = Page.EDITOR
     }
     fun change(body: Body) {
@@ -322,7 +384,8 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
                 readingLane.withPermit {
                     if (!attached() || (!topicOnly && editor.body.reading(answer, hash) != null)) return@withPermit
                     val key = runCatching { vault.readingKey(account) }.getOrNull() ?: error("请重新设置本机 Key")
-                    val result = reader.transcribe(key, media.file(hash), answer, editor.subject)
+                    val role = when { editor.concept -> ImageRole.CONCEPT; answer -> ImageRole.ANSWER; else -> ImageRole.QUESTION }
+                    val result = reader.transcribe(key, media.file(hash), role, editor.subject)
                     ensureActive()
                     if (attached()) {
                         val current = editor.body
@@ -365,18 +428,25 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     }
     fun shared(uris: List<InputFile>) {
         if (uris.isNotEmpty()) {
-            shares.addLast(SharedImages(owner, uris, readingTicket()))
+            val concept = when (page) {
+                Page.CONCEPTS, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> true
+                Page.EDITOR -> editor.concept
+                else -> false
+            }
+            shares.addLast(SharedImages(owner, uris, concept, readingTicket(concept)))
             receiveNextShare()
         }
     }
     private fun receiveNextShare() {
         if (busy || shares.isEmpty()) return
-        val (account, photos, ticket) = shares.removeFirst()
+        val (account, photos, concept, ticket) = shares.removeFirst()
         perform {
             if (account != owner) return@perform
             closePhoto()
-            if (page != Page.EDITOR) newEditor()
-            val answers = editor.body.pictures.isNotEmpty()
+            if (page != Page.EDITOR || editor.concept != concept) {
+                if (concept) newConcept() else newEditor()
+            }
+            val answers = !concept && editor.body.pictures.isNotEmpty()
             appendImages(photos, answers, ticket)
             if (answers) answerShare = AnswerShare(editor.draft, (answerShare?.serial ?: 0) + 1)
         }
@@ -406,7 +476,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         require(editor.card == null)
         readingJobs.values.toList().joinAll()
         val current = editor
-        store.dao.saveDraft(Draft(owner, current.draft, current.subject, Codec.json.toJson(current.body), System.currentTimeMillis()))
+        store.dao.saveDraft(Draft(owner, current.draft, current.subject, Codec.json.toJson(current.body), System.currentTimeMillis(), current.concept))
         reload(); page = current.back; message = "已保存在本机草稿，不参加排期"
     }
     fun saveCard() = perform {
@@ -415,7 +485,24 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         require(if (current.card == null) current.subject in selectable else current.subject in Subjects.all) { "请先选择科目" }
         current.body.checked()
         val existing = current.card
-        if (existing == null) {
+        if (current.concept) {
+            store.transaction {
+                val saved = store.dao.existing(owner, current.draft)?.let { Codec.decode(it.payload) }
+                if (saved != null) {
+                    require(saved.isConceptContent && saved.body == current.body && saved.value == current.subject)
+                } else {
+                    val event = if (existing == null) Concepts.create(current.subject, current.body, id = current.draft)
+                    else {
+                        val fresh = requireNotNull(Concepts.concept(store.dao.item(owner, existing).map { Codec.decode(it.payload) }))
+                        fresh.edit(current.subject, current.body, current.parents).copy(id = current.draft)
+                    }
+                    store.merge(owner, listOf(event), true)
+                }
+                store.dao.discard(owner, current.draft)
+            }
+            if (conceptSubject != null) selectConceptSubject(current.subject)
+            message = "已保存到" + Subjects.name(current.subject) + "知识点库"
+        } else if (existing == null) {
             store.transaction {
                 val event = Event.create(current.subject, current.body).copy(number = store.nextNumber(owner, current.subject))
                 store.merge(owner, listOf(event), true)
@@ -426,7 +513,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
             store.act(owner, existing) { fresh -> fresh.edit(current.body).copy(refs = current.parents) }
             message = "题目已保存，排期不变"
         }
-        if (readingErrors.isNotEmpty()) message = "原图已保存，可在「编辑题目」中重新识别文字"
+        if (readingErrors.isNotEmpty()) message = if (current.concept) "原图已保存，可在「编辑知识点」中重新识别文字" else "原图已保存，可在「编辑题目」中重新识别文字"
         updated(); page = current.back
     }
 
@@ -454,8 +541,10 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         MediaFiles.protect(owner, null)
         vault.write(auth)
         session = auth; ready = false; cards = emptyList(); discarded = emptyList(); drafts = emptyList(); pending = 0
+        concepts = emptyList(); conceptSubject = null; selectedConcept = ""; conceptDraw = null
         hasReadingKey = runCatching { vault.readingKey(owner) != null }.getOrDefault(false)
         readingChoice = savedReadingChoice()
+        conceptReadingChoice = prefs.getLong(conceptChoicePreference, 0L) != 0L
         readingRevision++
         editor = Editor(); queue = emptyList(); selected = ""; restoreCancel()
         syncText = ""; page = Page.HOME
@@ -477,7 +566,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
             val origin = platform.media(guest)
             store.importWithImages(owner, events) { origin.file(it).inputStream() }
         }
-        updated(); message = "本机试用题目已合并，未包含草稿"
+        updated(); message = "已迁入本机试用的错题和知识点"
     }
 
     fun export(destination: OutputFile) = perform {

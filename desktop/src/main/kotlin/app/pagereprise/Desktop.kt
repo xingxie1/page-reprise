@@ -97,7 +97,7 @@ private fun openDesktop(platform: StudyPlatform) {
                         key.type != KeyEventType.KeyDown -> false
                         key.key == Key.Escape && handlers.isNotEmpty() -> { handlers.last().invoke(); true }
                         key.key == Key.V && key.isCtrlPressed && !key.isAltPressed && !key.isShiftPressed &&
-                            model.viewedPhoto == null && model.page in listOf(Page.HOME, Page.BOOK, Page.EDITOR) -> pasteImages(model)
+                            model.viewedPhoto == null && model.page in listOf(Page.HOME, Page.BOOK, Page.EDITOR, Page.CONCEPTS, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW) -> pasteImages(model)
                         else -> false
                     }
                 }) {
@@ -119,7 +119,7 @@ private fun openDesktop(platform: StudyPlatform) {
                 CompositionLocalProvider(LocalDesktop provides host, LocalUpdateExit provides { exitApplication() }) {
                     RepriseApp(model) {
                         if (confirmClose) AlertDialog(onDismissRequest = { confirmClose = false },
-                            title = { Text("关闭循页前保存这道题？") },
+                            title = { Text(if (model.editor.concept) "关闭循页前保存这个知识点？" else "关闭循页前保存这道题？") },
                             confirmButton = {
                                 TextButton(onClick = {
                                     confirmClose = false

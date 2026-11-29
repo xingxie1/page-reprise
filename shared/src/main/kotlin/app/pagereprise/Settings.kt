@@ -51,7 +51,7 @@ internal fun Settings(model: StudyModel) {
                 Text(if (model.lastSync > 0) "最近完整同步：" + java.time.Instant.ofEpochMilli(model.lastSync).atZone(StudyDays.zone).toLocalDateTime().withNano(0)
                     else "首次同步尚未全部完成。")
                 Button(onClick = model::sync, enabled = !model.syncing) { Text("立即同步 / 重试") }
-                OutlinedButton(onClick = { transfer = true }, enabled = !model.busy) { Text("把本机试用题目复制到此账号") }
+                OutlinedButton(onClick = { transfer = true }, enabled = !model.busy) { Text("把本机错题和知识点复制到此账号") }
                 TextButton(onClick = { logout = true }, enabled = !model.syncing && !model.busy) { Text("退出此账号") }
             }
             if (auth == null && showLogin) {
@@ -68,7 +68,7 @@ internal fun Settings(model: StudyModel) {
         }
         ReadingKeySettings(model)
         Sheet(Modifier.fillMaxWidth()) {
-            Heading("整库备份", "包含题图、识别文字、各科归属和作答历史。")
+            Heading("整库备份", "包含错题、知识点、原图、识别文字和复习记录。")
             if (model.session == null) Text("试用备份绑定本次安装。换机请先迁入受邀账号，账号备份可跨设备恢复。")
             OutlinedButton(onClick = { exporter("循页-" + model.today + ".zip") }, enabled = !model.busy) { Text("导出备份包") }
             OutlinedButton(onClick = { importer() }, enabled = !model.busy) { Text("选择备份并预览") }
@@ -77,14 +77,15 @@ internal fun Settings(model: StudyModel) {
     }
     model.preview?.let { preview ->
         val summary = remember(preview) {
-            Library.project(preview.index.events).groupBy { it.subject }.map { (key, cards) ->
+            val books = Library.project(preview.index.events).groupBy { it.subject }.map { (key, cards) ->
                 Subjects.name(key) + "：普通 " + cards.count { !it.trashed && !it.plan.focus } + "，重点 " + cards.count { it.plan.focus } +
                     "，回收站 " + cards.count { (it.expiresAt ?: 0L) > System.currentTimeMillis() }
-            }.joinToString("\n").ifBlank { "没有正式题目" }
+            }
+            (books + ("知识点 " + Concepts.project(preview.index.events).size + " 条")).joinToString("\n")
         }
         Confirm("合并此备份？", "账号：" + (model.session?.email ?: "本机试用") + "\n备份日：" + StudyDays.date(preview.index.savedAt) + "\n" + summary, "确认合并", model::restoreCancel, model::restore)
     }
-    if (transfer) Confirm("迁入本机试用题库？", "仅复制正式题目及附件到当前账号，之后会上传云端。原试用记录保留；重复操作不会增题。", "确认复制", { transfer = false }) {
+    if (transfer) Confirm("迁入本机试用题库？", "已保存的错题、知识点、图片与复习记录会复制到当前账号并同步。", "确认复制", { transfer = false }) {
         transfer = false; model.importGuest()
     }
     if (logout) Confirm("退出账号？", "本设备缓存仍按账号隔离；未上传的记录需再次登录同一账号后同步。", "退出", { logout = false }) {
@@ -98,6 +99,7 @@ internal fun ReadingKeySettings(model: StudyModel) {
     Sheet(Modifier.fillMaxWidth()) {
         Heading("图片识别", if (model.hasReadingKey) "此设备已配置 DeepSeek" else "此设备尚未配置 DeepSeek")
         AutomaticReadingSwitch(model)
+        AutomaticReadingSwitch(model, concept = true)
         OutlinedButton(onClick = { edit = true }) { Text(if (model.hasReadingKey) "更换本机 Key" else "设置本机 Key") }
         if (model.hasReadingKey) TextButton(onClick = { model.setReadingKey(null) }) { Text("清除本机 Key") }
     }
@@ -105,21 +107,22 @@ internal fun ReadingKeySettings(model: StudyModel) {
 }
 
 @Composable
-internal fun AutomaticReadingSwitch(model: StudyModel) {
+internal fun AutomaticReadingSwitch(model: StudyModel, concept: Boolean = false) {
     var needsKey by remember(model.owner) { mutableStateOf(false) }
-    val enabled = model.automaticReading
-    Row(Modifier.fillMaxWidth().testTag("auto-transcribe").toggleable(value = enabled, role = Role.Switch,
-        onValueChange = { if (it && !model.hasReadingKey) needsKey = true else model.setAutomaticReading(it) })
+    val enabled = model.automaticReadingFor(concept)
+    Row(Modifier.fillMaxWidth().testTag(if (concept) "auto-transcribe-concept" else "auto-transcribe").toggleable(value = enabled, role = Role.Switch,
+        onValueChange = { if (it && !model.hasReadingKey) needsKey = true else model.setAutomaticReading(it, concept) })
         .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("导入图片时转为文字", style = MaterialTheme.typography.titleSmall)
+            val label = when { concept -> "导入知识点图片时转为文字"; model.page == Page.SETTINGS -> "导入错题图片时转为文字"; else -> "导入图片时转为文字" }
+            Text(label, style = MaterialTheme.typography.titleSmall)
             Text(if (enabled) "新图会发给 DeepSeek，按你的 Key 计费。" else "只保存原图，支持按张识别。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = enabled, onCheckedChange = null)
     }
-    if (needsKey) ReadingKeyDialog(model, action = "保存并启用", saved = { model.setAutomaticReading(true) }) { needsKey = false }
+    if (needsKey) ReadingKeyDialog(model, action = "保存并启用", saved = { model.setAutomaticReading(true, concept) }) { needsKey = false }
 }
 
 @Composable

@@ -23,35 +23,44 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun EditorScreen(model: StudyModel) {
     val editor = model.editor
-    var answerPick by rememberSaveable { mutableStateOf(false) }
-    var crop by remember { mutableStateOf<Pair<Boolean,Int>?>(null) }
+    val concept = editor.concept
+    var answerPick by rememberSaveable(editor.draft) { mutableStateOf(false) }
+    var crop by remember(editor.draft) { mutableStateOf<Pair<Boolean,Int>?>(null) }
     val picker = rememberImagePicker { files -> model.importImages(files, answerPick) }
     val answerHeading = remember(editor.draft) { BringIntoViewRequester() }
     LaunchedEffect(model.answerShare, editor.draft) {
         if (model.answerShare?.editorId == editor.draft) answerHeading.bringIntoView()
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Heading(if (editor.card == null) "录入一道题" else "编辑原题", "先保存干净的题面，答案和来源可以以后补。")
+        if (concept) Heading(if (editor.card == null) "添加知识点" else "编辑知识点")
+        else Heading(if (editor.card == null) "录入一道题" else "编辑原题", "先保存干净的题面，答案和来源可以以后补。")
         CaptureTools(model)
-        AutomaticReadingSwitch(model)
-        if (editor.card == null) Sheet(Modifier.fillMaxWidth()) {
+        AutomaticReadingSwitch(model, concept)
+        if (editor.card == null || concept) Sheet(Modifier.fillMaxWidth()) {
             Text("放进哪一科？", fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 model.selectable.forEach { key -> FilterChip(editor.subject == key, { model.selectSubject(key) }, { Text(Subjects.name(key)) }) }
             }
-            Text(if (editor.subject.isBlank()) "未选科目 · 只能暂存草稿" else Subjects.name(editor.subject) + " · 普通错题本", style = MaterialTheme.typography.bodySmall)
+            if (editor.subject.isBlank()) Text("未选科目 · 只能暂存草稿", style = MaterialTheme.typography.bodySmall)
+            else if (!concept) Text(Subjects.name(editor.subject) + " · 普通错题本", style = MaterialTheme.typography.bodySmall)
         }
-        OutlinedTextField(editor.body.title, { model.change(model.editor.body.copy(title = it)) },
-            Modifier.fillMaxWidth().testTag("question-text"), label = { Text("题干文字（有题图可留空）") }, minLines = 2)
-        OutlinedTextField(editor.body.knowledge?.manual ?: editor.body.suggestedTopic.orEmpty(), { value ->
+        OutlinedTextField(if (concept) editor.body.conceptCue else editor.body.title, { value ->
+            val updated = model.editor.body.copy(title = value)
+            model.change(if (concept && value.isBlank()) updated.withManualTopic("") else updated)
+        },
+            Modifier.fillMaxWidth().testTag(if (concept) "concept-cue" else "question-text"),
+            label = { Text(if (concept) "回忆提示（有图可留空）" else "题干文字（有题图可留空）") },
+            minLines = if (concept) 1 else 2)
+        if (!concept) OutlinedTextField(editor.body.knowledge?.manual ?: editor.body.suggestedTopic.orEmpty(), { value ->
             if (validTopicText(value)) model.change(model.editor.body.withManualTopic(value))
         }, Modifier.fillMaxWidth().testTag("knowledge-point"), singleLine = true, label = { Text("知识点（显示在题号后）") })
-        if (editor.body.knowledge?.manual != null && editor.body.suggestedTopic != null)
+        if (!concept && editor.body.knowledge?.manual != null && editor.body.suggestedTopic != null)
             TextButton(onClick = { model.change(model.editor.body.withManualTopic(null)) }) { Text("采用识别的知识点") }
-        for (answers in listOf(false, true)) {
+        for (answers in if (concept) listOf(false) else listOf(false, true)) {
             val images = if (answers) editor.body.answers else editor.body.pictures
             Sheet(Modifier.fillMaxWidth()) {
-                Text(if (answers) "答案图" else "题干图",
+                val imageLabel = when { concept -> "知识点图片"; answers -> "答案图"; else -> "题干图" }
+                Text(imageLabel,
                     modifier = if (answers) Modifier.bringIntoViewRequester(answerHeading) else Modifier, fontWeight = FontWeight.Bold)
                 images.forEachIndexed { index, hash ->
                     Photo(model, hash, "第 " + (index + 1) + " 张")
@@ -62,7 +71,7 @@ internal fun EditorScreen(model: StudyModel) {
                             val updated = images.toMutableList().apply { add(index - 1, removeAt(index)) }
                             model.change(if (answers) editor.body.copy(answers = updated) else editor.body.copy(pictures = updated))
                         }) { Text("上移") }
-                        TextButton(enabled = !model.busy && (if (answers) editor.body.pictures else editor.body.answers).size < 16,
+                        if (!concept) TextButton(enabled = !model.busy && (if (answers) editor.body.pictures else editor.body.answers).size < 16,
                             onClick = { model.movePhoto(answers, index) }) { Text(if (answers) "移到题干" else "移到答案") }
                         TextButton(onClick = {
                             val updated = images.toMutableList().apply { removeAt(index) }
@@ -70,10 +79,11 @@ internal fun EditorScreen(model: StudyModel) {
                         }) { Text("移除") }
                     }
                 }
-                OutlinedButton(onClick = { answerPick = answers; picker() }, enabled = !model.busy && images.size < 16) { Text(if (answers) "＋ 添加答案图" else "＋ 添加题干图") }
+                OutlinedButton(onClick = { answerPick = answers; picker() }, enabled = !model.busy && images.size < 16) { Text("＋ 添加" + imageLabel) }
             }
         }
-        OutlinedTextField(editor.body.solution, { model.change(model.editor.body.copy(solution = it)) }, Modifier.fillMaxWidth(), label = { Text("解法或一句错因（选填）") }, minLines = 2)
+        OutlinedTextField(editor.body.solution, { model.change(model.editor.body.copy(solution = it)) }, Modifier.fillMaxWidth(),
+            label = { Text(if (concept) "知识点正文或补充笔记（选填）" else "解法或一句错因（选填）") }, minLines = 2)
         if (editor.subject == "cs") {
             Text("408 考点（可多选，不改变所属题本）")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -85,13 +95,14 @@ internal fun EditorScreen(model: StudyModel) {
                 }
             }
         }
-        OutlinedTextField(editor.body.source, { model.change(model.editor.body.copy(source = it)) }, Modifier.fillMaxWidth(), label = { Text("题号、页码或考点（选填）") })
+        OutlinedTextField(editor.body.source, { model.change(model.editor.body.copy(source = it)) }, Modifier.fillMaxWidth(),
+            label = { Text(if (concept) "来源或页码（选填）" else "题号、页码或考点（选填）") })
         if (model.readingCount > 0) {
             Text("还有 " + model.readingCount + " 张图正在转写，完成后即可一起保存。")
             TextButton(onClick = model::stopReading) { Text("跳过剩余识别，保留原图") }
         }
         Button(onClick = model::saveCard, enabled = !model.busy && editor.subject.isNotBlank() && (editor.body.title.isNotBlank() || editor.body.pictures.isNotEmpty()), modifier = Modifier.fillMaxWidth().testTag("save-card")) {
-            Text(if (editor.card == null) "保存到" + Subjects.name(editor.subject) + "普通本" else "保存改动，不改变排期")
+            Text(when { concept -> "保存知识点"; editor.card == null -> "保存到" + Subjects.name(editor.subject) + "普通本"; else -> "保存改动，不改变排期" })
         }
         if (editor.card == null) OutlinedButton(onClick = model::saveDraft, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("仅存为本机草稿") }
     }

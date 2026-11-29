@@ -1,13 +1,15 @@
 package app.pagereprise
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import app.pagereprise.core.*
 
 @Entity(tableName = "operations", primaryKeys = ["owner", "eventId"], indices = [Index(value = ["owner", "cardId"])])
 data class Entry(val owner: String, val eventId: String, val cardId: String, val payload: String, val pending: Boolean)
 @Entity(tableName = "drafts", primaryKeys = ["owner", "draftId"])
-data class Draft(val owner: String, val draftId: String, val subject: String, val bodyJson: String, val savedAt: Long)
+data class Draft(val owner: String, val draftId: String, val subject: String, val bodyJson: String, val savedAt: Long,
+    @ColumnInfo(defaultValue = "0") val concept: Boolean = false)
 @Entity(tableName = "discarded_images", primaryKeys = ["owner", "hash"])
 data class DiscardedImage(val owner: String, val hash: String)
 

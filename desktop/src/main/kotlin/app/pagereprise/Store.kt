@@ -33,15 +33,16 @@ class Store(private val directory: File) : JournalStore({ Media(directory, it) }
         try {
             connection.createStatement().use { sql ->
                 val version = sql.executeQuery("PRAGMA user_version").use { it.next(); it.getInt(1) }
-                require(version in listOf(0, 2)) { "请使用更新的循页打开这个题库" }
-                if (version == 0) {
+                require(version in listOf(0, 2, 3)) { "请使用更新的循页打开这个题库" }
+                if (version < 3) {
                     connection.autoCommit = false
                     try {
                         sql.execute("CREATE TABLE IF NOT EXISTS operations (owner TEXT NOT NULL, eventId TEXT NOT NULL, cardId TEXT NOT NULL, payload TEXT NOT NULL, pending INTEGER NOT NULL, PRIMARY KEY(owner,eventId))")
                         sql.execute("CREATE INDEX IF NOT EXISTS operations_card ON operations(owner,cardId)")
                         sql.execute("CREATE TABLE IF NOT EXISTS drafts (owner TEXT NOT NULL, draftId TEXT NOT NULL, subject TEXT NOT NULL, bodyJson TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY(owner,draftId))")
                         sql.execute("CREATE TABLE IF NOT EXISTS discarded_images (owner TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(owner,hash))")
-                        sql.execute("PRAGMA user_version=2")
+                        sql.execute("ALTER TABLE drafts ADD COLUMN concept INTEGER NOT NULL DEFAULT 0")
+                        sql.execute("PRAGMA user_version=3")
                         connection.commit()
                     } catch (failure: Throwable) {
                         connection.rollback()
@@ -107,10 +108,11 @@ class Store(private val directory: File) : JournalStore({ Media(directory, it) }
             update("UPDATE operations SET pending=0 WHERE owner=? AND eventId IN (" + placeholders + ")", owner, *ids.toTypedArray())
         }
         override suspend fun drafts(owner: String) = rows("SELECT * FROM drafts WHERE owner=? ORDER BY savedAt DESC", owner) {
-            Draft(it.getString("owner"), it.getString("draftId"), it.getString("subject"), it.getString("bodyJson"), it.getLong("savedAt"))
+            Draft(it.getString("owner"), it.getString("draftId"), it.getString("subject"), it.getString("bodyJson"), it.getLong("savedAt"), it.getBoolean("concept"))
         }
         override suspend fun saveDraft(draft: Draft) {
-            update("INSERT OR REPLACE INTO drafts VALUES(?,?,?,?,?)", draft.owner, draft.draftId, draft.subject, draft.bodyJson, draft.savedAt)
+            update("INSERT OR REPLACE INTO drafts(owner,draftId,subject,bodyJson,savedAt,concept) VALUES(?,?,?,?,?,?)",
+                draft.owner, draft.draftId, draft.subject, draft.bodyJson, draft.savedAt, draft.concept)
         }
         override suspend fun discard(owner: String, id: String) { update("DELETE FROM drafts WHERE owner=? AND draftId=?", owner, id) }
         override suspend fun eraseCard(owner: String, card: String) { update("DELETE FROM operations WHERE owner=? AND cardId=?", owner, card) }

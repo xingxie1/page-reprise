@@ -72,9 +72,9 @@ internal fun imageFileChooser(): JFileChooser {
     val initial = pictures?.takeIf(File::isDirectory)
         ?: File(System.getProperty("user.home"), "Pictures").takeIf(File::isDirectory)
     return JFileChooser(initial).apply {
-        dialogTitle = "选择题图"
+        dialogTitle = "选择图片"
         isMultiSelectionEnabled = true
-        fileFilter = FileNameExtensionFilter("题图", *imageExtensions.toTypedArray())
+        fileFilter = FileNameExtensionFilter("图片", *imageExtensions.toTypedArray())
     }
 }
 
