@@ -122,11 +122,11 @@ internal fun ConceptDetail(model: StudyModel) {
 internal fun ConceptReview(model: StudyModel) {
     val draw = model.conceptDraw ?: return
     val item = model.concepts.firstOrNull { it.id == draw.concept } ?: return
-    var reveal by rememberSaveable(draw.id) { mutableStateOf(false) }
+    var reveal by rememberSaveable { mutableStateOf(false) }
     val stale = item.conflict || item.version.id != draw.version
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 840.dp).fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(key(draw.id) { rememberScrollState() }),
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(Subjects.name(item.subject), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Heading(item.label)

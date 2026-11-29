@@ -72,7 +72,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                             Page.REVIEW -> Review(model)
                             Page.CONCEPTS -> ConceptLibraryScreen(model)
                             Page.CONCEPT_DETAIL -> ConceptDetail(model)
-                            Page.CONCEPT_REVIEW -> ConceptReview(model)
+                            Page.CONCEPT_REVIEW -> key(model.conceptDraw?.id) { ConceptReview(model) }
                             Page.DETAIL -> {
                                 val card = model.cards.firstOrNull { it.id == model.selected }
                                 if (card != null) Details(model, card)
