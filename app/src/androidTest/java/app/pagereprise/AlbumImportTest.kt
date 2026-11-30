@@ -99,11 +99,14 @@ class AlbumImportTest {
             ui.onNodeWithText("显示内容").performScrollTo().performClick()
             ui.onNodeWithText("忘记").performClick()
             ui.waitUntil(10000) { !model.busy && model.concepts.first { it.id == picked.id }.forgotten == picked.forgotten + 1 }
-            val graded = ui.runOnIdle { requireNotNull(model.conceptDraw).id }
-            ui.onNodeWithText("再抽一条").assertIsEnabled().performClick()
-            ui.waitUntil(10000) { model.conceptDraw?.let { it.id != graded && it.remembered == null } == true }
-            ui.onNodeWithText("记住").assertIsEnabled().performClick()
-            ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
+            for (expectedWeight in listOf(4.0, 2.0, 1.0, 0.75, 0.5)) {
+                val graded = ui.runOnIdle { requireNotNull(model.conceptDraw).id }
+                ui.onNodeWithText("再抽一条").assertIsEnabled().performClick()
+                ui.waitUntil(10000) { model.conceptDraw?.let { it.id != graded && it.remembered == null } == true }
+                ui.onNodeWithText("记住").assertIsEnabled().performClick()
+                ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
+                assertEquals(expectedWeight, model.concepts.single { it.id == picked.id }.baseWeight, 0.0)
+            }
             ui.onNodeWithText("‹ 返回").performClick()
             ui.onNodeWithTag("concept-scope:all").performClick().assertIsSelected()
             assertEquals(cardsBefore, model.cards)

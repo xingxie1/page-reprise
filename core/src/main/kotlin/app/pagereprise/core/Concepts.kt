@@ -38,6 +38,8 @@ data class Concept(
 }
 
 object Concepts {
+    private val weightFloorsByStreak = doubleArrayOf(2.0, 1.5, 1.0, 0.75, 0.5)
+
     fun create(subject: String, body: Body, at: Long = System.currentTimeMillis(), id: String = newId()): Event {
         return Event(id = id, card = id, kind = Kind.EDIT, base = CONTENT, value = subject, body = body, at = at).checked()
     }
@@ -55,11 +57,16 @@ object Concepts {
         val reviews = events.filter { it.isRecall }.distinctBy { it.id }.sortedWith(eventOrder)
         var weight = 4.0
         var remembered = 0
+        var streak = 0
         for (review in reviews) {
             if (review.value == "right") {
                 remembered++
-                weight = maxOf(0.5, weight / 2)
-            } else weight = (weight * 2).coerceIn(8.0, 16.0)
+                streak = (streak + 1).coerceAtMost(weightFloorsByStreak.size)
+                weight = maxOf(weight / 2, weightFloorsByStreak[streak - 1])
+            } else {
+                streak = 0
+                weight = (weight * 2).coerceIn(8.0, 16.0)
+            }
         }
         return Concept(root.id, root.at, versions, remembered, reviews.size - remembered, reviews.lastOrNull()?.at, weight)
     }

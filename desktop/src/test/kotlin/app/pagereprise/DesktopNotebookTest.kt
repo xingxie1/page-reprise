@@ -85,10 +85,11 @@ class DesktopNotebookTest {
         ui.waitUntil(10000) { !model.busy && model.concepts.single().forgotten == 1 }
         ui.runOnIdle { model.rateConcept(draw, true) }
         ui.waitUntil(10000) { !model.busy }
-        repeat(3) { i ->
+        listOf(4.0, 2.0, 1.0, 0.75, 0.5).forEachIndexed { i, expectedWeight ->
             ui.onNodeWithText("再抽一条").performClick()
             ui.onNodeWithText("记住").performClick()
             ui.waitUntil(10000) { !model.busy && model.concepts.single().remembered == i + 1 }
+            assertEquals(expectedWeight, model.concepts.single().baseWeight, 0.0)
         }
         ui.onNodeWithText("‹ 返回").performClick()
         ui.onNodeWithTag("concept-" + note.id).performClick()
@@ -96,7 +97,7 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("concept-cue").performTextReplacement("死锁的必要条件")
         ui.onNodeWithTag("save-card").performScrollTo().performClick()
         ui.waitUntil(10000) { !model.busy && model.concepts.single().cue == "死锁的必要条件" }
-        assertEquals(3, model.concepts.single().remembered)
+        assertEquals(5, model.concepts.single().remembered)
         assertTrue(model.cards.isEmpty())
         assertTrue(model.dueCards.isEmpty())
     }

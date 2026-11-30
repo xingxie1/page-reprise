@@ -67,7 +67,7 @@ internal fun ConceptLibraryScreen(model: StudyModel) {
         }
     }
     if (rules) AlertDialog(onDismissRequest = { rules = false }, title = { Text("抽取规则") },
-        text = { Text("新知识点权重为 4。记住后减半，最低 0.5。忘记后翻倍，至少为 8，最高 16。\n\n距上次记录越久越容易抽到，满 14 天权重加倍。有多条可抽时，上一条本次的权重再乘 ¼。跳过只换一条。") },
+        text = { Text("新知识点的基础权重为 4。连续 5 次点「记住」才降到最低 0.5，之后仍可抽到。「忘记」会重置连记次数，并使权重翻倍，最低 8、最高 16。「跳过」保留连记次数。\n\n距上次记录越久越容易抽到，满 14 天权重加倍。有多条可抽时，上一条在下一抽的权重乘 ¼。") },
         confirmButton = { TextButton(onClick = { rules = false }) { Text("知道了") } })
 }
 

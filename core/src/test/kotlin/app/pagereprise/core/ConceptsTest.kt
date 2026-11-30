@@ -10,6 +10,23 @@ class ConceptsTest {
     private val at = day.atTime(12, 0).atZone(StudyDays.zone).toInstant().toEpochMilli()
     private fun note(subject: String) = Concepts.create(subject, Body(title = Subjects.name(subject)), at)
 
+    @Test fun minimumWeightRequiresFiveConsecutiveRemembers() {
+        val history = mutableListOf(note("math"))
+        val original = Concepts.concept(history)!!
+        fun rate(remembered: Boolean): Double {
+            history += original.rate(newId(), remembered, at + history.size)
+            return Concepts.project((history + history).reversed()).single().baseWeight
+        }
+
+        assertEquals(4.0, original.baseWeight, 0.0)
+        assertEquals(listOf(2.0, 1.5, 1.0, 0.75), List(4) { rate(true) })
+        assertEquals(8.0, rate(false), 0.0)
+        assertEquals(listOf(4.0, 2.0, 1.0, 0.75, 0.5, 0.5), List(6) { rate(true) })
+        assertEquals(8.0, rate(false), 0.0)
+        assertEquals(16.0, rate(false), 0.0)
+        assertEquals(listOf(8.0, 4.0, 2.0, 1.0, 0.5), List(5) { rate(true) })
+    }
+
     @Test fun reviewsSurviveReplaysAndNeverEnterQuestionSchedules() {
         val root = note("math")
         val seed = Concepts.concept(listOf(root))!!
