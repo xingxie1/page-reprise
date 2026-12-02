@@ -226,7 +226,7 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
     if (folio) Column(Modifier.fillMaxSize().testTag("folio-paper").verticalScroll(scroll).padding(if (widePreview) 20.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(Modifier.widthIn(max = 760.dp).fillMaxWidth(), shape = RoundedCornerShape(4.dp),
-            color = androidx.compose.ui.graphics.Color(0xFFFFFEF8), border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp) {
+            color = folioPaper, border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp) {
             Column(Modifier.padding(if (widePreview) 24.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = details)
         }
     } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = details)

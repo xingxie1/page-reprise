@@ -240,14 +240,16 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         page = Page.CONCEPT_DETAIL
     }
     fun drawConcept() {
-        if (busy) return
+        if (!busy) showNextConcept()
+    }
+    private fun showNextConcept() {
         val item = Concepts.draw(concepts, conceptSubject, conceptDraw?.concept, today) ?: return
         message = null
         conceptRevealed = false
         conceptDraw = ConceptDraw(item.id, item.version.id)
         page = Page.CONCEPT_REVIEW
     }
-    fun rateConcept(draw: ConceptDraw, remembered: Boolean) = perform {
+    fun rateConcept(draw: ConceptDraw, remembered: Boolean, advance: Boolean = false) = perform {
         if (page != Page.CONCEPT_REVIEW || conceptDraw != draw || draw.remembered != null) return@perform
         val recorded = store.transaction {
             val existing = store.dao.existing(owner, draw.id)
@@ -261,6 +263,10 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         }
         if (conceptDraw?.id == draw.id) conceptDraw = draw.copy(remembered = recorded)
         updated()
+        if (advance && page == Page.CONCEPT_REVIEW && conceptDraw?.id == draw.id &&
+            concepts.any { it.id != draw.concept && !it.conflict && (conceptSubject == null || it.subject == conceptSubject) }) {
+            showNextConcept()
+        }
     }
     fun resolveConcept(item: Concept, version: Event) = perform {
         store.transaction {

@@ -74,15 +74,40 @@ class DesktopNotebookTest {
         val note = model.concepts.single()
         ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:math").performClick()
-        ui.onNodeWithTag("concept-draw").assertIsNotEnabled()
+        ui.onNodeWithTag("empty-add-concept").assertIsDisplayed()
+        ui.onNodeWithTag("concept-draw").assertDoesNotExist()
         ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:all").performClick()
         ui.waitUntil(10000) { model.page == Page.CONCEPT_REVIEW }
         ui.onNodeWithText("互斥和循环等待").assertDoesNotExist()
-        ui.onNodeWithText("跳过，换一条").performClick()
+        val directory = ui.onNodeWithTag("concept-library").fetchSemanticsNode().boundsInRoot
+        val paper = ui.onNodeWithTag("concept-study-card").fetchSemanticsNode().boundsInRoot
+        assertTrue(directory.right <= paper.left)
+        ui.onNodeWithText("跳过").performClick()
         assertNull(model.concepts.single().lastReview)
         ui.onNodeWithText("显示内容").performClick()
         ui.onNodeWithText("互斥和循环等待").assertExists()
+        ui.onNodeWithTag("concept-text").assertIsSelected()
+        val secondOriginal = ui.onNodeWithContentDescription("第 2 张知识点原图")
+        ui.waitUntil(10000) { ui.onAllNodesWithContentDescription("第 2 张知识点原图").fetchSemanticsNodes().isNotEmpty() }
+        secondOriginal.assertExists()
+        ui.onNodeWithTag("concept-originals").performClick()
+        ui.onNodeWithText("互斥和循环等待").assertDoesNotExist()
+        val firstOriginal = ui.onNodeWithContentDescription("第 1 张知识点原图")
+        ui.waitUntil(10000) { ui.onAllNodesWithContentDescription("第 1 张知识点原图").fetchSemanticsNodes().isNotEmpty() }
+        firstOriginal.performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(photos.first(), model.viewedPhoto?.hash); model.closePhoto() }
+        ui.onNodeWithTag("open-library").performClick()
+        val search = ui.onNodeWithTag("concept-search")
+        search.performTextReplacement("找不到的条目")
+        ui.onNodeWithText("没有匹配的知识点").assertIsDisplayed()
+        search.performTextReplacement("循环等待")
+        ui.onNodeWithTag("concept-" + note.id).performClick()
+        ui.onNodeWithText("编辑知识点").assertExists()
+        ui.onNodeWithText("‹ 返回").performClick()
+        search.assertTextContains("循环等待")
+        ui.onNodeWithText("‹ 返回").performClick()
+        ui.onNodeWithTag("concept-originals").assertIsSelected()
         val draw = model.conceptDraw!!
         ui.onNodeWithText("忘记").performClick()
         ui.waitUntil(10000) { !model.busy && model.concepts.single().forgotten == 1 }

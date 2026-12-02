@@ -3,6 +3,7 @@ package app.pagereprise
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
+internal val folioPaper = Color(0xFFFFFEF8)
 internal val apricot = Color(0xFFFBF2E7)
 internal val apricotLine = Color(0xFFD9BFA8)
 internal val mintColors = lightColorScheme(

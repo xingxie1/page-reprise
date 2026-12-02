@@ -1,9 +1,12 @@
 package app.pagereprise
 
 import android.app.Application
+import androidx.compose.ui.text.font.FontFamily
 import app.pagereprise.core.Edition
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+
+internal val conceptHeadingFont = FontFamily.Serif
 
 class StudyViewModel(app: Application) : AndroidViewModel(app) {
     private val platform = StudyPlatform(app)

@@ -29,6 +29,9 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
     MaterialTheme(colorScheme = mintColors) {
         val colors = MaterialTheme.colorScheme
         val todayList = key(model.owner) { rememberLazyListState() }
+        val study = model.page == Page.CONCEPTS || model.page == Page.CONCEPT_REVIEW
+        val conceptLibrary = model.page == Page.CONCEPT_LIBRARY
+        val conceptState = rememberConceptPageState(model)
         val snacks = remember { SnackbarHostState() }
         val bookTurn = rememberPageTurn { if (model.page == Page.BOOK) model.openBook(model.subject, it == 1) }
         DisposableEffect(model.page, model.subject) { onDispose { bookTurn.reset() } }
@@ -43,7 +46,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         Box(Modifier.fillMaxSize()) {
             val background = if (model.viewedPhoto == null) Modifier else Modifier.clearAndSetSemantics { }
             Scaffold(modifier = background, containerColor = colors.background, contentColor = colors.onBackground, snackbarHost = {
-                val clearance = if (model.page == Page.BOOK) 52.dp else 0.dp
+                val clearance = when { study -> 88.dp; model.page == Page.BOOK -> 52.dp; else -> 0.dp }
                 SnackbarHost(snacks, Modifier.padding(bottom = clearance))
             }) { padding ->
                 BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()) {
@@ -53,25 +56,27 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                     Row(Modifier.fillMaxSize()) {
                         if (rail) ShelfRail(model)
                         Column(Modifier.weight(1f)) {
-                            val headerSwipe = if (model.page == Page.BOOK) Modifier.onNotebookSwipe(bookTurn, if (model.focus) 1 else 0, 1) else Modifier
-                            Row(Modifier.fillMaxWidth().height(52.dp).then(headerSwipe).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (model.page != Page.HOME) TextButton(onClick = navigateBack, enabled = !model.busy) { Text("‹ 返回") }
-                                else if (!rail) Brand()
-                                Spacer(Modifier.weight(1f))
-                                if (model.page == Page.HOME && !rail) IconButton(onClick = model::settings, modifier = Modifier.semantics { contentDescription = "设置" }) {
-                                    ShelfIcon(ShelfGlyph.SETTINGS)
+                            if (!study && !conceptLibrary) {
+                                val headerSwipe = if (model.page == Page.BOOK) Modifier.onNotebookSwipe(bookTurn, if (model.focus) 1 else 0, 1) else Modifier
+                                Row(Modifier.fillMaxWidth().height(52.dp).then(headerSwipe).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (model.page != Page.HOME) TextButton(onClick = navigateBack, enabled = !model.busy) { Text("‹ 返回") }
+                                    else if (!rail) Brand()
+                                    Spacer(Modifier.weight(1f))
+                                    if (model.page == Page.HOME && !rail) IconButton(onClick = model::settings, modifier = Modifier.semantics { contentDescription = "设置" }) {
+                                        ShelfIcon(ShelfGlyph.SETTINGS)
+                                    }
+                                    if (root) RecordButton(model) else Text(when (model.page) {
+                                        Page.EDITOR -> if (model.editor.concept) "录入知识点" else "录题工作台"
+                                        Page.SETTINGS -> "账号与数据"
+                                        Page.ISSUES -> "待核对"
+                                        Page.CONCEPT_DETAIL -> "知识点详情"
+                                        Page.TODAY -> "今日复习"
+                                        Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
+                                        else -> Subjects.name(model.subject) + if (model.focus) " · 重点错题本" else " · 普通错题本"
+                                    }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                 }
-                                if (root) RecordButton(model) else Text(when (model.page) {
-                                    Page.EDITOR -> if (model.editor.concept) "录入知识点" else "录题工作台"
-                                    Page.SETTINGS -> "账号与数据"
-                                    Page.ISSUES -> "待核对"
-                                    Page.CONCEPT_LIBRARY, Page.CONCEPT_DETAIL -> "知识点复习"
-                                    Page.TODAY -> "今日复习"
-                                    Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
-                                    else -> Subjects.name(model.subject) + if (model.focus) " · 重点错题本" else " · 普通错题本"
-                                }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                HorizontalDivider(color = colors.outlineVariant)
                             }
-                            HorizontalDivider(color = colors.outlineVariant)
                             if (model.updates?.downloading == true) Text(model.updates.status, Modifier.padding(horizontal = 16.dp),
                                 style = MaterialTheme.typography.labelSmall)
                             if (model.busy || model.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -81,8 +86,8 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                     Page.TODAY -> TodayScreen(model, todayList)
                                     Page.BOOK -> Book(model, bookTurn)
                                     Page.REVIEW -> Review(model)
-                                    Page.CONCEPTS, Page.CONCEPT_REVIEW -> ConceptWorkspace(model)
-                                    Page.CONCEPT_LIBRARY -> ConceptWorkspace(model, libraryOnly = true)
+                                    Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY ->
+                                        ConceptWorkspace(model, conceptLibrary, conceptState)
                                     Page.CONCEPT_DETAIL -> ConceptDetail(model)
                                     Page.DETAIL -> {
                                         val card = model.cards.firstOrNull { it.id == model.selected }

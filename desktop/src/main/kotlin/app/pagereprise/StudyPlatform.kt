@@ -1,5 +1,9 @@
 package app.pagereprise
 
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontFamily
+import org.jetbrains.skia.FontMgr
+import org.jetbrains.skia.FontStyle
 import app.pagereprise.core.Edition
 import kotlinx.coroutines.CoroutineScope
 import app.pagereprise.core.Codec
@@ -14,6 +18,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Properties
+
+@OptIn(ExperimentalTextApi::class)
+internal val conceptHeadingFont by lazy {
+    val family = listOf("Noto Serif SC", "SimSun").firstOrNull { FontMgr.default.matchFamilyStyle(it, FontStyle.NORMAL) != null }
+    if (family == null) FontFamily.Serif else FontFamily(family)
+}
 
 internal fun writeAtomically(file: File, body: (OutputStream) -> Unit) {
     val target = file.absoluteFile

@@ -29,6 +29,7 @@ internal enum class ShelfGlyph(val path: String) {
     CARDS("M8 6h11q2 0 2 2v11q0 2 -2 2H9q-2 0 -2 -2V8q0 -2 1 -2z M4 17q-2 0 -2 -2V5q0 -2 2 -2h11 M11 11h6 M11 15h4"),
     SETTINGS("M3 6h6m5 0h7 M3 12h12m5 0h1 M3 18h3m5 0h10 M9 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0 -5 0 M15 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0 -5 0 M6 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0 -5 0"),
     CHECK("M4.5 12.5l4.5 4.5 10.5 -11"), DOWN("M6 9l6 6 6 -6"), UP("M6 15l6 -6 6 6"),
+    BACK("M14 5l-7 7 7 7"), MORE("M4 12h1 M11.5 12h1 M19 12h1"),
     ADD("M12 5v14 M5 12h14"), ARROW("M4 12h15m-6 -6l6 6 -6 6")
 }
 
@@ -59,23 +60,30 @@ internal fun SubjectPicker(keys: List<String>, current: String?, tag: String, on
                 ShelfIcon(if (expanded) ShelfGlyph.UP else ShelfGlyph.DOWN, Modifier.size(16.dp))
             }
         }
-        DropdownMenu(expanded, { expanded = false }, modifier = Modifier.widthIn(min = 178.dp).heightIn(max = 420.dp)
-            .testTag(tag + "-menu"), shape = shelfShape, containerColor = colors.surface, tonalElevation = 0.dp,
-            shadowElevation = 4.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
-            val ordered = keys.sortedBy { it == "politics" }
-            val choices = if (allSubjects) listOf("") + ordered else ordered
-            choices.forEach { key ->
-                val active = key == current.orEmpty()
-                val title = if (key.isEmpty()) "全部科目" else Subjects.name(key)
-                val shape = RoundedCornerShape(8.dp)
-                DropdownMenuItem(text = { Text(title, style = MaterialTheme.typography.bodyMedium) },
-                    onClick = { expanded = false; onSelect(key) },
-                    modifier = Modifier.padding(horizontal = 6.dp).clip(shape)
-                        .background(if (active) colors.secondaryContainer else Color.Transparent)
-                        .testTag(tag + ":" + key.ifEmpty { "all" }).semantics { selected = active },
-                    trailingIcon = { if (active) ShelfIcon(ShelfGlyph.CHECK, Modifier.size(18.dp), colors.primary) },
-                    contentPadding = PaddingValues(horizontal = 12.dp))
-            }
+        SubjectMenu(keys, current, tag, allSubjects, expanded, { expanded = false }, onSelect)
+    }
+}
+
+@Composable
+internal fun SubjectMenu(keys: List<String>, current: String?, tag: String, allSubjects: Boolean, expanded: Boolean,
+                         dismiss: () -> Unit, onSelect: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    DropdownMenu(expanded, dismiss, modifier = Modifier.widthIn(min = 178.dp).heightIn(max = 420.dp)
+        .testTag(tag + "-menu"), shape = shelfShape, containerColor = colors.surface, tonalElevation = 0.dp,
+        shadowElevation = 4.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        val ordered = keys.sortedBy { it == "politics" }
+        val choices = if (allSubjects) listOf("") + ordered else ordered
+        choices.forEach { key ->
+            val active = key == current.orEmpty()
+            val title = if (key.isEmpty()) "全部科目" else Subjects.name(key)
+            val shape = RoundedCornerShape(8.dp)
+            DropdownMenuItem(text = { Text(title, style = MaterialTheme.typography.bodyMedium) },
+                onClick = { dismiss(); onSelect(key) },
+                modifier = Modifier.padding(horizontal = 6.dp).clip(shape)
+                    .background(if (active) colors.secondaryContainer else Color.Transparent)
+                    .testTag(tag + ":" + key.ifEmpty { "all" }).semantics { selected = active },
+                trailingIcon = { if (active) ShelfIcon(ShelfGlyph.CHECK, Modifier.size(18.dp), colors.primary) },
+                contentPadding = PaddingValues(horizontal = 12.dp))
         }
     }
 }
