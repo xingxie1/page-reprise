@@ -25,7 +25,7 @@ class StudyPlatform(private val app: Application) {
         if (app.packageName != "app.pagereprise") return null
         val info = app.packageManager.getPackageInfo(app.packageName, 0)
         return AppUpdates(requireNotNull(info.versionName), Edition.ANDROID,
-            java.io.File(app.cacheDir, "updates"), scope, info.versionCode)
+            java.io.File(app.cacheDir, "updates"), scope, info.versionCode).also { restoreUpdateSession(app, it) }
     }
     fun media(owner: String) = Media(app, owner)
     fun scheduleCleanup(owner: String, deadline: Long) = TrashCleanup.schedule(app, owner, deadline)

@@ -9,10 +9,13 @@ import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
+internal data class ReleaseManifest(val release: Release, val signed: ByteArray)
 internal data class PreparedUpdate(val release: Release, val asset: ReleaseFile, val file: File)
 
 internal class ReleaseFeed(
@@ -32,10 +35,40 @@ internal class ReleaseFeed(
         throw IOException("更新服务返回 HTTP " + response.code)
     }
 
-    fun latest(): Release = get("$root/latest/download/PageReprise-update.json").use { response ->
+    private fun decode(input: InputStream): ReleaseManifest {
         val bytes = ByteArrayOutputStream()
-        requireNotNull(response.body).byteStream().use { Backup.copyLimited(it, bytes, 32768) }
-        verify(bytes.toByteArray())
+        Backup.copyLimited(input, bytes, 32768)
+        val signed = bytes.toByteArray()
+        return ReleaseManifest(verify(signed), signed)
+    }
+
+    fun manifest(): ReleaseManifest = get("$root/latest/download/PageReprise-update.json").use { response ->
+        requireNotNull(response.body).byteStream().use(::decode)
+    }
+
+    fun latest(): Release = manifest().release
+
+    fun cached(directory: File, edition: Edition): PreparedUpdate? {
+        val file = File(directory, "prepared.json")
+        if (!file.isFile) return null
+        return runCatching {
+            val release = file.inputStream().use(::decode).release
+            val asset = release.file(edition)
+            val binary = File(directory, asset.name)
+            if (asset.matches(binary)) PreparedUpdate(release, asset, binary) else null
+        }.getOrNull()
+    }
+
+    fun prepare(manifest: ReleaseManifest, edition: Edition, directory: File, progress: (Int) -> Unit): PreparedUpdate {
+        val update = download(manifest.release, edition, directory, progress)
+        val temp = File.createTempFile("manifest-", ".tmp", directory)
+        val target = File(directory, "prepared.json").toPath()
+        try {
+            temp.writeBytes(manifest.signed)
+            try { Files.move(temp.toPath(), target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
+            catch (_: AtomicMoveNotSupportedException) { Files.move(temp.toPath(), target, StandardCopyOption.REPLACE_EXISTING) }
+        } finally { temp.delete() }
+        return update
     }
 
     fun download(release: Release, edition: Edition, directory: File, progress: (Int) -> Unit): PreparedUpdate {
@@ -96,59 +129,100 @@ class AppUpdates internal constructor(
     internal var prepared by mutableStateOf<PreparedUpdate?>(null); private set
     var active by mutableStateOf(false); private set
     var autoInstall by mutableStateOf(false); private set
-    var manual by mutableStateOf(false); private set
-    private var checking = false
+    var checking by mutableStateOf(false); private set
+    var retryAvailable by mutableStateOf(false); private set
+    private var requested by mutableStateOf(false)
+    val canRequest get() = !installing && !autoInstall && !(checking && requested)
+    val actionLabel get() = when {
+        installing -> "正在安装"
+        autoInstall -> "准备安装"
+        downloading -> if (requested) "正在下载" else "下载后安装"
+        checking -> if (requested) "正在检查" else "检查后安装"
+        retryAvailable -> "重试安装"
+        prepared != null -> "安装更新"
+        else -> "检查更新"
+    }
     private var lastCheck = 0L
     private var postponed: String? = null
     private val attempt get() = File(directory, "last-install")
-    private var watchdog: Job? = null
 
     fun foreground() { active = true; check(false) }
     fun background() { active = false }
 
     fun check(explicit: Boolean = true) {
-        if (checking || installing || (!explicit && prepared != null && autoInstall)) return
+        if (installing) return
+        if (explicit) {
+            requested = true
+            postponed = null
+            if (checking) {
+                if (!downloading) status = "正在检查更新，有新版会自动继续安装"
+                return
+            }
+            prepared?.let {
+                autoInstall = true
+                retryAvailable = false
+                status = "更新 " + it.release.version + " 已就绪，当前操作结束后自动安装"
+                return
+            }
+        } else if (checking || autoInstall) return
         val now = System.nanoTime()
         if (!explicit && lastCheck != 0L && now - lastCheck < 30_000_000_000L) return
         lastCheck = now
         checking = true
-        autoInstall = false
-        manual = explicit
-        if (explicit) postponed = null
+        requested = explicit
         status = "正在检查更新…"
         scope.launch {
             try {
-                val release = withContext(Dispatchers.IO) { feed.latest() }
-                if (!release.newerThan(installed) || (edition == Edition.ANDROID && release.androidCode <= androidCode)) {
+                val cached = if (prepared == null) withContext(Dispatchers.IO) {
+                    feed.cached(directory, edition)?.takeIf { newer(it.release) }
+                } else null
+                val update = cached ?: fetchNewer()
+                if (update == null) {
                     prepared = null
+                    retryAvailable = false
                     status = "已是最新版本"
                     withContext(Dispatchers.IO) { cleanInstalled() }
                     return@launch
                 }
-                downloading = true
-                status = "正在下载 " + release.version
-                val update = withContext(Dispatchers.IO) {
-                    feed.download(release, edition, directory) { percent ->
-                        scope.launch { if (downloading) status = "正在下载 " + release.version + " · " + percent + "%" }
-                    }
-                }
+                val release = update.release
                 val recentAttempt = withContext(Dispatchers.IO) {
                     attempt.isFile && attempt.readText() == release.version &&
                         System.currentTimeMillis() - attempt.lastModified() in 0 until 3_600_000L
                 }
                 prepared = update
                 status = "更新 " + release.version + " 已下载"
-                autoInstall = explicit || (!recentAttempt && postponed != release.version)
-                if (!autoInstall && recentAttempt) status = "上次安装尚未完成，可重试"
+                autoInstall = requested || (!recentAttempt && postponed != release.version)
+                retryAvailable = retryAvailable && !autoInstall && postponed == release.version
+                if (!autoInstall && recentAttempt) status = "已保留上次下载的更新，可以继续安装"
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                prepared = null
-                status = "更新检查未完成 · " + (e.localizedMessage ?: "请检查网络")
+                if (prepared != null && requested) {
+                    autoInstall = true
+                    status = "继续安装已下载的更新"
+                } else status = "更新检查未完成 · " + (e.localizedMessage ?: "请检查网络")
             } finally { downloading = false; checking = false }
         }
     }
 
+    private fun newer(release: Release) = release.newerThan(installed) &&
+        (edition != Edition.ANDROID || release.androidCode > androidCode)
+
+    private suspend fun fetchNewer(): PreparedUpdate? {
+        val manifest = withContext(Dispatchers.IO) { feed.manifest() }
+        val release = manifest.release
+        prepared?.let { if (Release.compareVersions(it.release.version, release.version) >= 0) return it }
+        if (!newer(release)) return null
+        downloading = true
+        status = "正在下载 " + release.version
+        return withContext(Dispatchers.IO) {
+            feed.prepare(manifest, edition, directory) { percent ->
+                scope.launch { if (downloading) status = "正在下载 " + release.version + " · " + percent + "%" }
+            }
+        }
+    }
+
     private fun cleanInstalled() {
+        File(directory, "prepared.json").delete()
         for (file in directory.listFiles().orEmpty()) {
             val version = Regex("PageReprise-([0-9]+\\.[0-9]+\\.[0-9]+)(?:-Windows-x64\\.exe|\\.apk)(?:\\.part)?")
                 .matchEntire(file.name)?.groupValues?.get(1) ?: continue
@@ -160,7 +234,7 @@ class AppUpdates internal constructor(
     fun later() {
         postponed = prepared?.release?.version
         autoInstall = false
-        manual = false
+        requested = false
     }
 
     internal fun begin(install: suspend (PreparedUpdate) -> Unit) {
@@ -172,22 +246,25 @@ class AppUpdates internal constructor(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    require(update.asset.matches(update.file)) { "更新包校验失败" }
+                    // Also repairs a cached package removed or damaged between download and handoff.
+                    if (!update.asset.matches(update.file)) feed.download(update.release, edition, directory) {}
                     attempt.writeText(update.release.version)
                 }
                 install(update)
-                watchdog?.cancel()
-                watchdog = scope.launch {
-                    delay(120000)
-                    if (installing) finished("系统尚未完成安装，可以重试")
-                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { finished(e.localizedMessage ?: "安装失败，请重试") }
         }
     }
 
-    fun finished(text: String) {
-        watchdog?.cancel()
+    internal fun awaitingSystemInstall() {
+        installing = true
+        autoInstall = false
+        retryAvailable = false
+        status = "等待系统完成安装"
+    }
+
+    fun finished(text: String, retry: Boolean = true) {
+        retryAvailable = retry
         installing = false
         later()
         status = text

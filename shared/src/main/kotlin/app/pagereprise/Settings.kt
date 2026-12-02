@@ -33,8 +33,8 @@ internal fun Settings(model: StudyModel) {
             Sheet(Modifier.fillMaxWidth()) {
                 Heading("版本更新", "当前版本 " + updates.installed)
                 Text(updates.status, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { updates.check() }, enabled = !updates.downloading && !updates.installing) {
-                    Text(if (updates.prepared == null) "检查更新" else "重试安装")
+                OutlinedButton(onClick = { updates.check() }, enabled = updates.canRequest) {
+                    Text(updates.actionLabel)
                 }
             }
         }

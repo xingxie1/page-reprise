@@ -26,7 +26,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     private val prefs = platform.prefs
     val updates = platform.updates(scope)
     val canInstallUpdate get() = updates?.let { it.active && ready && !busy && !syncing && viewedPhoto == null &&
-        (page == Page.HOME || (page == Page.SETTINGS && it.manual)) } == true
+        (page == Page.HOME || page == Page.SETTINGS) } == true
     private val cloud = Cloud()
     private val guest = prefs.getString("guest", null) ?: ("local:" + newId()).also { prefs.putString("guest", it) }
     var session by mutableStateOf(runCatching { vault.read() }.getOrNull()); private set

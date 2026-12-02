@@ -1,6 +1,9 @@
 package app.pagereprise
 
 import app.pagereprise.core.*
+import kotlinx.coroutines.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import com.sun.net.httpserver.HttpServer
 import org.junit.*
 import org.junit.Assert.*
@@ -33,6 +36,90 @@ class ReleaseFeedTest {
     }
 
     @After fun close() { server.stop(0) }
+
+    @Test fun oneSettingsTapDuringAnAutomaticCheckAndOneTapAfterCancellationUseTheSameDownload() {
+        val directory = tmp.newFolder()
+        val checked = CountDownLatch(1)
+        val continueCheck = CountDownLatch(1)
+        val manifests = AtomicInteger()
+        val downloads = AtomicInteger()
+        val installs = AtomicInteger()
+        val fixture = ReleaseFeed("http://127.0.0.1:" + server.address.port) {
+            manifests.incrementAndGet()
+            checked.countDown()
+            check(continueCheck.await(8, TimeUnit.SECONDS))
+            release
+        }
+        server.createContext("/download/v0.4.0/" + asset.name) { response ->
+            downloads.incrementAndGet()
+            response.sendResponseHeaders(200, bytes.size.toLong())
+            response.responseBody.use { it.write(bytes) }
+        }
+        // Simulate a previous interrupted handoff. A deliberate tap must override its cooldown.
+        File(directory, "last-install").writeText(release.version)
+        val job = SupervisorJob()
+        val state = AppUpdates("0.3.0", Edition.ANDROID, directory, CoroutineScope(job + Dispatchers.Main), 1, fixture)
+        try {
+            runBlocking {
+                withContext(Dispatchers.Main) { state.foreground() }
+                assertTrue(checked.await(8, TimeUnit.SECONDS))
+                withContext(Dispatchers.Main) { state.check() }
+                continueCheck.countDown()
+                withContext(Dispatchers.Main) {
+                    withTimeout(8000) { while (state.prepared == null) delay(10) }
+                    assertTrue("The first tap must survive the in-flight check", state.autoInstall)
+                    assertFalse(state.canRequest)
+                    assertEquals("准备安装", state.actionLabel)
+                    repeat(2) { state.begin { installs.incrementAndGet() } }
+                    withTimeout(8000) { while (installs.get() == 0) delay(10) }
+                    state.finished("已取消")
+                    assertEquals("重试安装", state.actionLabel)
+                    assertTrue(state.canRequest)
+                    state.background()
+                    state.foreground()
+                    state.check()
+                    assertTrue("A verified package is ready immediately, even offline", state.autoInstall)
+                    repeat(2) { state.begin { installs.incrementAndGet() } }
+                    withTimeout(8000) { while (installs.get() < 2) delay(10) }
+                }
+            }
+            assertEquals(1, manifests.get())
+            assertEquals(1, downloads.get())
+            assertEquals(2, installs.get())
+        } finally { continueCheck.countDown(); runBlocking { job.cancelAndJoin() } }
+    }
+
+    @Test fun settingsCanInstallAfterRestartWithoutNetworkOnlyWithAValidCachedManifestAndBinary() {
+        val dir = tmp.newFolder()
+        server.createContext("/download/v0.4.0/" + asset.name) { response ->
+            response.sendResponseHeaders(200, bytes.size.toLong())
+            response.responseBody.use { it.write(bytes) }
+        }
+        val prepared = feed.prepare(feed.manifest(), Edition.ANDROID, dir) {}
+        assertTrue(prepared.asset.matches(prepared.file))
+        val offline = ReleaseFeed("http://127.0.0.1:1") { data ->
+            require(data.contentEquals("fixture".toByteArray()))
+            release
+        }
+        val job = SupervisorJob()
+        try {
+            val state = AppUpdates("0.3.0", Edition.ANDROID, dir, CoroutineScope(job + Dispatchers.Main), 1, offline)
+            runBlocking(Dispatchers.Main) {
+                state.check()
+                withTimeout(5000) { while (state.checking) delay(10) }
+                assertTrue(state.autoInstall)
+                assertFalse(state.canRequest)
+                val handedOff = CompletableDeferred<PreparedUpdate>()
+                state.begin { handedOff.complete(it) }
+                assertEquals(prepared, withTimeout(5000) { handedOff.await() })
+            }
+            File(dir, "prepared.json").writeText("unverified")
+            assertNull(offline.cached(dir, Edition.ANDROID))
+            File(dir, "prepared.json").writeText("fixture")
+            prepared.file.writeBytes(ByteArray(bytes.size))
+            assertNull(offline.cached(dir, Edition.ANDROID))
+        } finally { runBlocking { job.cancelAndJoin() } }
+    }
 
     @Test fun resumesDownloadsChecksSignedHashAndReusesOnlyVerifiedCache() {
         val calls = AtomicInteger()
