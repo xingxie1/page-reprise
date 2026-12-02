@@ -117,6 +117,63 @@ def check_concepts(owner, first, second, friend):
     return photo
 
 
+
+def check_concept_recycle_bin(owner, first, second, friend, kept_hash):
+    now = int(time.time() * 1000)
+    day = 86400000
+    old = now - 8 * day
+    trash_base = hashlib.sha256(b"concept/trash/v1").hexdigest()
+    recall_base = hashlib.sha256(b"concept/recall/v1").hexdigest()
+    content = b"expiring concept private image"
+    photo = hashlib.sha256(content).hexdigest()
+    expired, restored, recent = [str(uuid.uuid4()) for _ in range(3)]
+
+    def append(events, token):
+        rows = [dict(owner=owner, card_id=e["card"], event_id=e["id"], payload=e) for e in events]
+        ok(request("/rest/v1/study_events?on_conflict=owner,event_id", public, token, rows,
+                   headers={"Prefer": "resolution=ignore-duplicates,return=minimal"}))
+
+    def read(card, token):
+        return [r["payload"] for r in json.loads(ok(request(
+            "/rest/v1/study_events?select=payload&card_id=eq." + card, public, token)))]
+
+    roots = [dict(id=card, card=card, kind="EDIT", base="concept/content/v1", value="cs-os",
+                  at=old-day, refs=[], body=dict(title="概念回收站验收", pictures=[photo, kept_hash] if card == expired else [],
+                                                answers=[], solution="原始笔记正文"))
+             for card in (expired, restored, recent)]
+    append(roots, first)
+    path = "reprise-images/" + owner + "/" + photo
+    ok(request("/storage/v1/object/" + path, public, first, content, "image/jpeg"))
+    marks = [dict(id=str(uuid.uuid4()), card=card, kind="TRASH", at=now-60000 if card == recent else old,
+                  base=trash_base, refs=[]) for card in (expired, restored, recent)]
+    restoration = dict(id=str(uuid.uuid4()), card=restored, kind="RESTORE", at=old+day,
+                       refs=[marks[1]["id"]])
+    # A device can upload both its deletion and recovery after a week offline.
+    # Upload the recovery first, as Cloud.sync does, so collection sees it atomically.
+    append([restoration], second)
+    append(marks, second)
+    edits = [dict(id=str(uuid.uuid4()), card=expired, kind="EDIT", base="concept/content/v1", value="cs-os",
+                  at=old+day, refs=[expired], body=dict(title="离线更正", pictures=[], answers=[])),
+             dict(id=str(uuid.uuid4()), card=expired, kind="REVIEW", base=recall_base,
+                  at=old+day, value="right", refs=[])]
+    append(edits, first)
+    append([restoration, *marks], first)
+    assert read(expired, friend) == []
+    ok(request("/rest/v1/rpc/reprise_collect_trash", public, friend, {}))
+    assert any(e["id"] == expired and e["kind"] == "EDIT" for e in read(expired, second))
+    ok(request("/rest/v1/rpc/reprise_collect_trash", public, second, {}))
+    for token in (first, second):
+        assert [e["kind"] for e in read(expired, token)] == ["PURGE"]
+        assert len(read(restored, token)) == 3
+        assert len(read(recent, token)) == 2
+    append([roots[0], *edits, marks[0]], first)
+    assert [e["kind"] for e in read(expired, second)] == ["PURGE"]
+    sql("select reprise_private.clean_images();")
+    download = "/storage/v1/object/authenticated/reprise-images/" + owner + "/"
+    assert request(download + photo, public, second)[0] in (400, 403, 404)
+    assert request(download + kept_hash, public, second)[0] == 200
+    assert request("/storage/v1/object/" + path, public, first, content, "image/jpeg")[0] in (400, 403, 404)
+
 if __name__ == "__main__":
     config = json.loads(subprocess.check_output(["supabase", "status", "-o", "json"], text=True))
     endpoint = config["API_URL"].rstrip("/")
@@ -158,4 +215,5 @@ if __name__ == "__main__":
     assert request("/storage/v1/object/authenticated/" + remote, public, friend["access_token"])[0] in (400, 403, 404)
     concept_image = check_concepts(who, access, phone["access_token"], friend["access_token"])
     check_recycle_bin(who, access, friend["access_token"], concept_image)
-    print("Passed invitations, cross-device concepts and scores, account isolation, restore, expiry and shared image retention.")
+    check_concept_recycle_bin(who, access, phone["access_token"], friend["access_token"], concept_image)
+    print("Passed invitations, cross-device concepts and scores, account isolation, question and concept restore, expiry, stale replay and shared image retention.")

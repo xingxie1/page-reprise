@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.time.LocalDate
 
-enum class Page { HOME, TODAY, BOOK, REVIEW, DETAIL, EDITOR, SETTINGS, ISSUES, TRASH, CONCEPTS, CONCEPT_LIBRARY, CONCEPT_DETAIL, CONCEPT_REVIEW }
+enum class Page { HOME, TODAY, BOOK, REVIEW, DETAIL, EDITOR, SETTINGS, ISSUES, TRASH, CONCEPTS, CONCEPT_LIBRARY, CONCEPT_DETAIL, CONCEPT_REVIEW, CONCEPT_TRASH }
 data class Turn(val card: String, val round: String)
 data class ConceptDraw(val concept: String, val version: String, val id: String = newId(), val remembered: Boolean? = null)
 data class AnswerShare(val editorId: String, val serial: Int)
@@ -61,6 +61,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     val media get() = platform.media(owner)
     var cards by mutableStateOf(emptyList<Card>()); private set
     var concepts by mutableStateOf(emptyList<Concept>()); private set
+    var discardedConcepts by mutableStateOf(emptyList<Concept>()); private set
     var conceptSubject by mutableStateOf<String?>(null); private set
     var selectedConcept by mutableStateOf(""); private set
     var conceptDraw by mutableStateOf<ConceptDraw?>(null); private set
@@ -140,9 +141,14 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         if (owner != scope || ticket != refreshNumber) return
         cards = snapshot.cards.filterNot { it.trashed }
         discarded = snapshot.cards.filter { (it.expiresAt ?: 0L) > System.currentTimeMillis() }
-        concepts = snapshot.concepts
+        concepts = snapshot.concepts.filterNot { it.trashed }
+        discardedConcepts = snapshot.concepts.filter { (it.expiresAt ?: 0L) > System.currentTimeMillis() }
+        if (conceptDraw != null && concepts.none { it.id == conceptDraw?.concept }) {
+            conceptDraw = null
+            conceptRevealed = false
+        }
         expiryJob?.cancel()
-        discarded.mapNotNull { it.expiresAt }.minOrNull()?.let { next ->
+        (discarded.mapNotNull { it.expiresAt } + discardedConcepts.mapNotNull { it.expiresAt }).minOrNull()?.let { next ->
             expiryJob = this.scope.launch {
                 delay((next - System.currentTimeMillis()).coerceAtLeast(1))
                 if (owner == scope) reload()
@@ -225,6 +231,27 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
 
     fun openConcepts() { page = studyPage }
     fun openConceptLibrary() { page = Page.CONCEPT_LIBRARY }
+    fun openConceptTrash() { page = Page.CONCEPT_TRASH }
+    fun deleteConcept(item: Concept) = perform {
+        store.transaction {
+            val fresh = Concepts.concept(store.dao.item(owner, item.id).map { Codec.decode(it.payload) })
+                ?: error("找不到这条知识点")
+            require(fresh.versions == item.versions) { "知识点内容已更新，请重新确认" }
+            store.merge(owner, listOf(fresh.trash()), true)
+        }
+        if (page == Page.CONCEPT_DETAIL && selectedConcept == item.id) page = Page.CONCEPT_LIBRARY
+        updated()
+        message = "知识点已移入回收站，7 天内可以恢复"
+    }
+    fun restoreConcept(item: Concept) = perform {
+        store.transaction {
+            val fresh = Concepts.concept(store.dao.item(owner, item.id).map { Codec.decode(it.payload) })
+                ?: error("这条知识点已超过恢复期限")
+            store.merge(owner, listOf(fresh.restore()), true)
+        }
+        updated()
+        message = "已恢复到" + Subjects.name(item.subject) + "知识点库"
+    }
     fun revealConcept() { conceptRevealed = true }
     fun selectConceptSubject(key: String?) {
         require(key == null || key in selectable)
@@ -283,6 +310,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
             Page.REVIEW -> reviewOrigin
             Page.DETAIL, Page.TRASH -> Page.BOOK
             Page.CONCEPT_LIBRARY -> studyPage
+            Page.CONCEPT_TRASH -> Page.CONCEPT_LIBRARY
             Page.CONCEPT_DETAIL -> if (detailFromLibrary) Page.CONCEPT_LIBRARY else studyPage
             Page.EDITOR -> editor.back
             else -> Page.HOME
@@ -451,7 +479,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     fun shared(uris: List<InputFile>) {
         if (uris.isNotEmpty()) {
             val concept = when (page) {
-                Page.CONCEPTS, Page.CONCEPT_LIBRARY, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> true
+                Page.CONCEPTS, Page.CONCEPT_LIBRARY, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW, Page.CONCEPT_TRASH -> true
                 Page.EDITOR -> editor.concept
                 else -> false
             }
@@ -563,7 +591,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         MediaFiles.protect(owner, null)
         vault.write(auth)
         session = auth; ready = false; cards = emptyList(); discarded = emptyList(); drafts = emptyList(); pending = 0
-        concepts = emptyList(); conceptSubject = null; selectedConcept = ""; conceptDraw = null; conceptRevealed = false; detailFromLibrary = false
+        concepts = emptyList(); discardedConcepts = emptyList(); conceptSubject = null; selectedConcept = ""; conceptDraw = null; conceptRevealed = false; detailFromLibrary = false
         hasReadingKey = runCatching { vault.readingKey(owner) != null }.getOrDefault(false)
         readingChoice = savedReadingChoice()
         conceptReadingChoice = prefs.getLong(conceptChoicePreference, 0L) != 0L

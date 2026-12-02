@@ -52,6 +52,59 @@ class DesktopNotebookTest {
         ui.waitUntil(10000) { !model.busy }
     }
 
+    @Test fun knowledgeDeletionRestoresHistoryAndClearsTheCurrentDraw() {
+        ui.waitUntil(12000) { model.ready }
+        val title = "删除验收-" + newId()
+        val before = model.cards
+        ui.runOnIdle {
+            model.selectConceptSubject("english")
+            model.openConcepts()
+            model.newConcept()
+            model.change(Body(title = title, solution = "需要核对的正文"))
+            model.saveCard()
+        }
+        ui.waitUntil(12000) { !model.busy && model.concepts.any { it.cue == title } && model.conceptDraw != null }
+        val note = model.concepts.single { it.cue == title }
+        ui.onNodeWithText("显示内容").performClick()
+        ui.onNodeWithText("忘记").performClick()
+        ui.waitUntil(12000) { !model.busy && model.concepts.first { it.id == note.id }.forgotten == 1 }
+        val draw = requireNotNull(model.conceptDraw)
+        ui.runOnIdle { model.openConceptLibrary() }
+        ui.onNodeWithTag("concept-actions:" + note.id).performClick()
+        ui.onNodeWithText("删除知识点").performClick()
+        ui.onNodeWithText("取消").performClick()
+        assertTrue(model.concepts.any { it.id == note.id })
+        ui.onNodeWithTag("concept-actions:" + note.id).performClick()
+        ui.onNodeWithText("删除知识点").performClick()
+        ui.onNodeWithText("移入回收站").performClick()
+        ui.waitUntil(12000) { !model.busy && model.discardedConcepts.any { it.id == note.id } }
+        ui.onNodeWithTag("concept-" + note.id).assertDoesNotExist()
+        assertNull(model.conceptDraw)
+        ui.runOnIdle { model.openConcepts() }
+        ui.onNodeWithTag("empty-add-concept").assertIsDisplayed()
+        ui.onNodeWithText("记住").assertDoesNotExist()
+        ui.runOnIdle { model.rateConcept(draw, true); model.openConceptLibrary() }
+        ui.waitUntil(12000) { !model.busy }
+        ui.onNodeWithTag("open-concept-trash").performClick()
+        ui.onNodeWithTag("concept-scope").performClick()
+        ui.onNodeWithTag("concept-scope:math").performClick()
+        ui.onNodeWithTag("restore-concept:" + note.id).assertDoesNotExist()
+        ui.onNodeWithTag("concept-scope").performClick()
+        ui.onNodeWithTag("concept-scope:english").performClick()
+        ui.onNodeWithTag("restore-concept:" + note.id).performScrollTo().performClick()
+        ui.waitUntil(12000) { !model.busy && model.concepts.any { it.id == note.id } }
+        val restored = model.concepts.first { it.id == note.id }
+        assertEquals(note.body, restored.body)
+        assertEquals(1, restored.forgotten)
+        assertEquals(0, restored.remembered)
+        ui.onNodeWithText("‹ 返回").performClick()
+        ui.onNodeWithTag("concept-" + note.id).performClick()
+        ui.onNodeWithTag("delete-concept").performClick()
+        ui.onNodeWithText("移入回收站").performClick()
+        ui.waitUntil(12000) { !model.busy && model.page == Page.CONCEPT_LIBRARY && model.concepts.none { it.id == note.id } }
+        assertEquals(before, model.cards)
+    }
+
     @Test fun knowledgeNotesUseTheirOwnDraftsImagesSubjectsAndReviewFeedback() {
         ui.onNodeWithTag("open-concepts").performClick()
         ui.onNodeWithTag("concept-scope").performClick()

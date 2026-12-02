@@ -15,6 +15,8 @@
 5. 新知识点连续点「记住」时，基础权重依次为 **4 → 2 → 1.5 → 1 → 0.75 → 0.5**。第 5 次才降到最低，之后仍可抽到。点「忘记」会重置这条知识点的连记次数，并使权重翻倍，最低 8、最高 16。跳过保留连记次数。距上次复习满一周的权重再乘 1.5，满两周乘 2。有其他候选项时，刚抽过的那一条在下一抽暂乘 ¼。升级后会按已有反馈自动重算。
 
 数学、英语、政治和 408 四门课各自存放知识点。点库中的条目可以查看、校对或更正科目。登录同账号的设备同步原图、文字和每次反馈，离线记录下次同步时合并。整库 ZIP 备份也包含知识点。
+删除知识点时，打开「知识点库」，点条目右侧「⋯ → 删除知识点」，或在详情顶部点「删除知识点」。确认后移入独立的知识点回收站，停止抽背。在知识点库点「回收站」可按科目查看和恢复，删除满 7 天后彻底清除。恢复会带回原图、识别文字和复习记录。电脑、手机、平板的入口一致。
+
 
 ## 识别题图中的文字
 
@@ -42,7 +44,7 @@ Windows、手机和平板使用「薄荷书架」界面与「三册书脊」图�
 
 ## 在 Windows 上开始
 
-从同一发布页下载 `PageReprise-0.8.1-Windows-x64.exe`，双击安装后从桌面或开始菜单打开「循页」。程序自带运行环境，适用于 Windows 10 / 11 x64。[下载循页](https://github.com/xingxie1/page-reprise/releases/latest)
+从同一发布页下载 `PageReprise-0.8.2-Windows-x64.exe`，双击安装后从桌面或开始菜单打开「循页」。程序自带运行环境，适用于 Windows 10 / 11 x64。[下载循页](https://github.com/xingxie1/page-reprise/releases/latest)
 
 - 按 **Win + Shift + S** 截图，切回循页按 **Ctrl + V**。也可以把图片文件拖进窗口。第一批进入题干，同一道题再粘贴或拖入会追加到答案。点「添加题干图」或「添加答案图」默认打开 Windows 当前用户的「图片」文件夹，可多选或浏览其他目录。
 - 窗口较宽时，左侧选题、右侧看详情。单击题图进入全屏，滚轮缩放，放大后按住鼠标拖动，**Esc** 回到原处。
@@ -50,7 +52,7 @@ Windows、手机和平板使用「薄荷书架」界面与「三册书脊」图�
 
 ## 在平板和手机上开始
 
-1. 下载 `PageReprise-0.8.1.apk`。也可以把同一个 APK 直接传到两台设备安装。第一次打开就能在本机录题和复习。[循页 0.8.1 发布页](https://github.com/xingxie1/page-reprise/releases/tag/v0.8.1)
+1. 下载 `PageReprise-0.8.2.apk`。也可以把同一个 APK 直接传到两台设备安装。第一次打开就能在本机录题和复习。[循页 0.8.2 发布页](https://github.com/xingxie1/page-reprise/releases/tag/v0.8.2)
 2. 在循页点「录入一道题」，或在系统截图、相册的分享菜单中选「循页」。选科后保存；长题可有多张题图和答案图，可裁切、排序、补图。Notein 只需能分享图片，不能直分享时用系统截图即可。
 3. 次日北京时间 00:00 起，首页对应科目的本会显示待办。做题时答案折叠，猜对按没做对处理。仅打开、稍后、手动抽练都不改变排期。第二次清零须确认，题目只移到同科永久重点本。
 4. 多设备同步使用**自己的 Supabase 服务**。按[云端启用指南](docs/cloud.md)配置，再在 Windows、手机和平板登录同一个受邀账号。从本机试用转入账号须手动确认，好友使用不同账号。设置内可以导出或预览恢复备份，夸克网盘只用于手动存放该文件。
@@ -84,7 +86,7 @@ Windows 安装版会关闭旧窗口，安装后自动重开。手机和平板第
 | Android 测试设备验收 | `.\gradlew.bat :app:connectedDebugAndroidTest` |
 | 用固定私钥签出可持续覆盖安装的 APK | `.\scripts\sign-local.ps1 -UnsignedApk app/build/outputs/apk/release/app-release-unsigned.apk` |
 
-macOS / Linux 使用 `./gradlew`。Windows 签名工具把成品放在 `dist/PageReprise-0.8.1.apk`，用 `apksigner` 验签并报告摘要。首次签名在当前 Windows 用户的 `%LOCALAPPDATA%/PageReprise/signing` 创建专用密钥，口令用 DPAPI 保护。请离线备份签名密钥，并将口令另存在自己的密码管理器；仅复制 DPAPI 文件不能在另一台电脑解密。不要把签名材料放进 Git。后续升级使用同一私钥和递增的版本号。
+macOS / Linux 使用 `./gradlew`。Windows 签名工具把成品放在 `dist/PageReprise-0.8.2.apk`，用 `apksigner` 验签并报告摘要。首次签名在当前 Windows 用户的 `%LOCALAPPDATA%/PageReprise/signing` 创建专用密钥，口令用 DPAPI 保护。请离线备份签名密钥，并将口令另存在自己的密码管理器；仅复制 DPAPI 文件不能在另一台电脑解密。不要把签名材料放进 Git。后续升级使用同一私钥和递增的版本号。
 
 两个安装包生成后，在同一工作目录用 PowerShell 7 运行 `.\scripts\sign-update.ps1`。它用原有私钥签出包含版本、文件大小和 SHA-256 的 `dist/PageReprise-update.json`。先建立草稿 Release，再把这份清单、同版 APK 和 Windows x64 安装包一起上传。核对附件后将与 `gradle.properties` 对应的 `v版本号` 发布为最新正式版。应用通过稳定地址读取已签名的清单。[公开发布页](https://github.com/xingxie1/page-reprise/releases/latest)
 

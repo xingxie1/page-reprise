@@ -86,4 +86,48 @@ class ConceptsTest {
         assertEquals(1, fixed.remembered)
         assertEquals(1, fixed.forgotten)
     }
+
+    @Test fun deletionSurvivesOfflineEditsAndRestoresTheSameContentAndFeedback() {
+        val root = note("cs-os")
+        val seed = Concepts.concept(listOf(root))!!
+        val mark = seed.trash(at + 10)
+        val edit = seed.edit("cs-os", Body(title = "死锁", solution = "四个必要条件"))
+        val vote = seed.rate(newId(), false, at + 20)
+        val history = listOf(root, mark, edit, vote)
+        val removed = Concepts.project((history + history).reversed()).single()
+        assertTrue(removed.trashed)
+        assertEquals(mark.at + TRASH_LIFETIME, removed.expiresAt)
+        assertNull(Concepts.draw(listOf(removed), null, null, day))
+        assertThrows(IllegalArgumentException::class.java) { removed.rate(newId(), true) }
+        assertThrows(IllegalArgumentException::class.java) { removed.edit("math", Body(title = "过时编辑")) }
+        val restoration = removed.restore(mark.at + TRASH_LIFETIME - 1)
+        val restored = Concepts.project(history + restoration + restoration).single()
+        assertFalse(restored.trashed)
+        assertEquals("死锁", restored.cue)
+        assertEquals(1, restored.forgotten)
+        assertEquals(8.0, restored.baseWeight, 0.0)
+        assertEquals(restored, Concepts.draw(listOf(restored), "cs-os", null, day))
+        assertThrows(IllegalArgumentException::class.java) { removed.restore(mark.at + TRASH_LIFETIME) }
+        assertTrue(Concepts.project(history + restoration.copy(at = mark.at + TRASH_LIFETIME)).single().trashed)
+        assertTrue(Library.project(history + restoration).isEmpty())
+    }
+
+    @Test fun concurrentDeletesRequireExplicitRestorationAndPurgesWinOverOldBackups() {
+        val root = note("math")
+        val seed = Concepts.concept(listOf(root))!!
+        val one = seed.trash(at + 1)
+        val two = seed.trash(at + 2)
+        val restoredOne = Concepts.concept(listOf(root, one))!!.restore(at + 3)
+        val history = listOf(root, one, two, restoredOne)
+        val partial = Concepts.project(history).single()
+        assertTrue(partial.trashed)
+        assertEquals(listOf(two), partial.removals)
+        val restoredBoth = partial.restore(at + 4)
+        assertFalse(Concepts.project(history + restoredBoth).single().trashed)
+        val purge = Event(id = root.id, card = root.id, kind = Kind.PURGE, at = two.at + TRASH_LIFETIME)
+        for (events in listOf(history + purge, listOf(purge) + history + restoredBoth)) {
+            assertTrue(Concepts.project(events).isEmpty())
+            assertNull(Concepts.concept(events))
+        }
+    }
 }

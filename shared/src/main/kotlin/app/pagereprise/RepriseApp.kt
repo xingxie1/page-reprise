@@ -70,6 +70,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                         Page.SETTINGS -> "账号与数据"
                                         Page.ISSUES -> "待核对"
                                         Page.CONCEPT_DETAIL -> "知识点详情"
+                                        Page.CONCEPT_TRASH -> "知识点回收站"
                                         Page.TODAY -> "今日复习"
                                         Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
                                         else -> Subjects.name(model.subject) + if (model.focus) " · 重点错题本" else " · 普通错题本"
@@ -89,6 +90,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                     Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY ->
                                         ConceptWorkspace(model, conceptLibrary, conceptState)
                                     Page.CONCEPT_DETAIL -> ConceptDetail(model)
+                                    Page.CONCEPT_TRASH -> ConceptTrash(model)
                                     Page.DETAIL -> {
                                         val card = model.cards.firstOrNull { it.id == model.selected }
                                         if (card != null) Details(model, card)

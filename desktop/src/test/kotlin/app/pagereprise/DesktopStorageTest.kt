@@ -112,6 +112,24 @@ class DesktopStorageTest {
             assertEquals(1, copy.forgotten)
             assertTrue(Library.project(restored).isEmpty())
             assertArrayEquals(raw, target.media(owner).file(hash).readBytes())
+            val deleted = copy.trash()
+            source.store.merge(owner, listOf(deleted), true)
+            val trashZip = ByteArrayOutputStream()
+            Backup.write(trashZip, owner, source.store.dao.entries(owner).map { Codec.decode(it.payload) }) {
+                source.media(owner).file(it).inputStream()
+            }
+            Backup.preview(trashZip.toByteArray().inputStream(), owner, target.cacheDir).use { staged ->
+                repeat(2) { target.store.importWithImages(owner, staged.index.events) { staged.directory.resolve(it).inputStream() } }
+            }
+            val trashed = Concepts.project(target.store.dao.entries(owner).map { Codec.decode(it.payload) }).single()
+            assertTrue(trashed.trashed)
+            assertEquals(1, trashed.forgotten)
+            val expired = deleted.at + TRASH_LIFETIME
+            assertEquals(expired, target.store.maintain(owner, expired - 1))
+            target.store.maintain(owner, expired)
+            target.store.importWithImages(owner, restored) { error("An expired concept cannot restore its old images") }
+            assertTrue(Concepts.project(target.store.dao.entries(owner).map { Codec.decode(it.payload) }).isEmpty())
+            assertFalse(target.media(owner).file(hash).exists())
         } finally { source.store.close(); target.store.close() }
     }
 

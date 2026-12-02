@@ -68,4 +68,28 @@ class TrashStorageTest {
             } finally { upgraded.close() }
         } finally { context.deleteDatabase(name) }
     }
+
+    @Test fun conceptExpiryKeepsSharedImagesAndPreventsBackupResurrection() = runBlocking {
+        val owner = "local:" + newId()
+        val store = Store(context)
+        val media = Media(context, owner)
+        val only = "concept-only".toByteArray()
+        val shared = "concept-and-question".toByteArray()
+        val hashes = listOf(only, shared).map { bytes -> digest(bytes).also { media.accept(it, bytes.inputStream()) } }
+        try {
+            val root = Concepts.create("cs-os", Body(pictures = hashes).withReading(false, hashes.first(), "笔记正文"))
+            val keep = Event.create("math", Body(pictures = listOf(hashes.last())))
+            val mark = Concepts.concept(listOf(root))!!.trash()
+            val end = mark.at + TRASH_LIFETIME
+            store.merge(owner, listOf(root, keep, mark), true)
+            assertEquals(end, store.maintain(owner, end - 1))
+            assertTrue(Concepts.project(store.dao.entries(owner).map { Codec.decode(it.payload) }).single().trashed)
+            store.maintain(owner, end)
+            repeat(2) { store.importWithImages(owner, listOf(root, mark)) { error("Purged concept image requested") } }
+            assertEquals(Kind.PURGE, Codec.decode(store.dao.item(owner, root.id).single().payload).kind)
+            assertTrue(Concepts.project(store.dao.entries(owner).map { Codec.decode(it.payload) }).isEmpty())
+            assertFalse(media.file(hashes.first()).exists())
+            assertTrue(media.file(hashes.last()).isFile)
+        } finally { store.db.close() }
+    }
 }

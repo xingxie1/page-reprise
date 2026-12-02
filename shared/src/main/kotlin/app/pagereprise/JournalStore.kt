@@ -72,9 +72,11 @@ abstract class JournalStore(private val mediaFor: (String) -> MediaFiles) {
         var next: Long? = null
         if (owner.startsWith("local:")) {
             val entries = dao.entries(owner).map { Codec.decode(it.payload) }
-            for (card in Library.project(entries)) {
-                val deadline = card.expiresAt ?: continue
-                if (now >= deadline) merge(owner, listOf(Event(id = card.id, card = card.id, at = deadline, kind = Kind.PURGE)), false)
+            val expirations = Library.project(entries).map { it.id to it.expiresAt } +
+                Concepts.project(entries).map { it.id to it.expiresAt }
+            for ((id, expiresAt) in expirations) {
+                val deadline = expiresAt ?: continue
+                if (now >= deadline) merge(owner, listOf(Event(id = id, card = id, at = deadline, kind = Kind.PURGE)), false)
                 else next = minOf(next ?: deadline, deadline)
             }
         }
