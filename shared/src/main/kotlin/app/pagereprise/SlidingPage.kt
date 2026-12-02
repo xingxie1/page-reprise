@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,7 +42,7 @@ internal fun SlidingPage(turn: PageTurn, modifier: Modifier, next: @Composable (
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SlidingTabs(labels: List<String>, selected: Int, turn: PageTurn, destination: Int?, modifier: Modifier,
-                         tag: (Int) -> String, onSelect: (Int) -> Unit) {
+                         tag: (Int) -> String, onSelect: (Int) -> Unit, underline: Boolean = false) {
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
     val colors = MaterialTheme.colorScheme
     val nominalHeight = with(LocalDensity.current) { 32.dp.toPx() }
@@ -53,13 +52,12 @@ internal fun SlidingTabs(labels: List<String>, selected: Int, turn: PageTurn, de
         val end = destination?.let(bounds::get) ?: start
         val fraction = if (destination == null) 0f else turn.fraction
         val pill = lerp(start, end, fraction)
-        val radius = CornerRadius(8.dp.toPx())
-        drawRoundRect(colors.secondaryContainer, pill.topLeft, pill.size, radius)
-        val line = 1.dp.toPx()
-        for ((index, rect) in bounds) {
-            val weight = (if (index == selected) 1f - fraction else 0f) + (if (index == destination) fraction else 0f)
-            if (weight < 1f) drawRoundRect(colors.outline.copy(alpha = 1f - weight),
-                rect.topLeft + Offset(line / 2, line / 2), Size(rect.width - line, rect.height - line), radius, style = Stroke(line))
+        if (underline) {
+            val y = pill.bottom + 2.dp.toPx()
+            drawLine(colors.primary, Offset(pill.left + 6.dp.toPx(), y), Offset(pill.right - 6.dp.toPx(), y), 2.dp.toPx())
+        } else {
+            drawRoundRect(colors.surfaceVariant, Offset(0f, start.top), Size(size.width, start.height), CornerRadius(8.dp.toPx()))
+            drawRoundRect(colors.secondaryContainer, pill.topLeft, pill.size, CornerRadius(7.dp.toPx()))
         }
     }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { index, label ->

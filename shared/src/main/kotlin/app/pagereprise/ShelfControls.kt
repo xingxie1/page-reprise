@@ -44,17 +44,18 @@ internal fun ShelfIcon(icon: ShelfGlyph, modifier: Modifier = Modifier.size(20.d
 
 @Composable
 internal fun SubjectPicker(keys: List<String>, current: String?, tag: String, onSelect: (String) -> Unit,
-                          allSubjects: Boolean = false, modifier: Modifier = Modifier) {
+                          allSubjects: Boolean = false, modifier: Modifier = Modifier, heading: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
     val label = current?.takeIf { it.isNotEmpty() }?.let(Subjects::name) ?: if (allSubjects) "全部科目" else "选择科目"
     Box(modifier) {
         Surface(onClick = { expanded = true }, modifier = Modifier.testTag(tag).heightIn(min = 48.dp)
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" }, shape = shelfShape,
-            color = colors.surface, contentColor = colors.primary, border = BorderStroke(1.dp, if (expanded) colors.primary else colors.outline)) {
+            color = if (heading) Color.Transparent else colors.surface, contentColor = colors.primary,
+            border = if (heading) null else BorderStroke(1.dp, if (expanded) colors.primary else colors.outline)) {
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
+                Text(label, style = if (heading) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
                 ShelfIcon(if (expanded) ShelfGlyph.UP else ShelfGlyph.DOWN, Modifier.size(16.dp))
             }
         }

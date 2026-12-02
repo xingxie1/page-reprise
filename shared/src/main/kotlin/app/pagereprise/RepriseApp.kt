@@ -46,7 +46,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                 BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()) {
                     val root = model.page in listOf(Page.HOME, Page.BOOK, Page.CONCEPTS, Page.CONCEPT_REVIEW)
                     val rail = root && maxWidth >= 840.dp
-                    val bottom = root && !rail && maxHeight >= 540.dp && model.page != Page.CONCEPT_REVIEW && model.page != Page.CONCEPTS
+                    val bottom = model.page == Page.HOME && !rail && maxHeight >= 540.dp
                     Row(Modifier.fillMaxSize()) {
                         if (rail) ShelfRail(model)
                         Column(Modifier.weight(1f)) {

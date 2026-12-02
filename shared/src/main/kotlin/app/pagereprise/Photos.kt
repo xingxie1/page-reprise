@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 @Composable
-private fun loaded(model: StudyModel, hash: String, limit: Int): ImageBitmap? {
+internal fun loadedPhoto(model: StudyModel, hash: String, limit: Int): ImageBitmap? {
     val file = remember(model.owner, hash) { model.media.file(hash) }
     val bitmap by produceState<ImageBitmap?>(null, file, limit, model.mediaRevision) {
         value = withContext(Dispatchers.IO) {
@@ -43,7 +43,7 @@ private fun loaded(model: StudyModel, hash: String, limit: Int): ImageBitmap? {
 
 @Composable
 internal fun Photo(model: StudyModel, hash: String, label: String) {
-    val bitmap = loaded(model, hash, 1024)
+    val bitmap = loadedPhoto(model, hash, 1024)
     if (bitmap == null) {
         Text("图片载入中或尚未缓存，可在联网后同步。", style = MaterialTheme.typography.bodySmall)
         return
@@ -57,7 +57,7 @@ internal fun FullScreenPhoto(model: StudyModel, photo: ViewedPhoto) {
     key(photo.hash) {
         PlatformBackHandler(true) { model.closePhoto() }
         ImmersivePhoto()
-        val high = loaded(model, photo.hash, 3600)
+        val high = loadedPhoto(model, photo.hash, 3600)
         var size by remember { mutableStateOf(IntSize.Zero) }
         var scale by remember(size) { mutableFloatStateOf(1f) }
         var offset by remember(size) { mutableStateOf(Offset.Zero) }
@@ -99,7 +99,7 @@ internal fun FullScreenPhoto(model: StudyModel, photo: ViewedPhoto) {
 
 @Composable
 internal fun CropDialog(model: StudyModel, hash: String, cancel: () -> Unit, apply: (List<Float>) -> Unit) {
-    val image = loaded(model, hash, 1800)
+    val image = loadedPhoto(model, hash, 1800)
     val colors = MaterialTheme.colorScheme
     var start by remember(hash) { mutableStateOf(Offset.Zero) }
     var end by remember(hash) { mutableStateOf(Offset(1f, 1f)) }

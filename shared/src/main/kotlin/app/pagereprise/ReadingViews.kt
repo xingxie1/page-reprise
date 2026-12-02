@@ -45,7 +45,7 @@ private enum class ReadingMode(val label: String) { TEXT("题目"), IMAGE("原�
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, widePreview: Boolean, toggle: () -> Unit) {
+internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, widePreview: Boolean, folio: Boolean = false, toggle: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = widePreview || maxWidth >= 700.dp
         val hasText = card.body.readings?.let { it.questions.isNotEmpty() || it.answers.isNotEmpty() } == true
@@ -62,23 +62,27 @@ internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, wid
                 }
             }
             val selected = if (hasText) mode else ReadingMode.IMAGE
-            ReadingSide(model, card, false, selected, wide)
-            OutlinedButton(onClick = toggle, modifier = Modifier.fillMaxWidth()) { Text(if (reveal) "收起答案与错因" else "核对答案与错因") }
-            if (reveal) ReadingSide(model, card, true, selected, wide)
+            ReadingSide(model, card, false, selected, wide, folio)
+            val answerLabel = if (reveal) "收起答案与错因" else "核对答案与错因"
+            if (folio) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                TextButton(onClick = toggle) { Text(answerLabel) }
+            } else OutlinedButton(onClick = toggle, modifier = Modifier.fillMaxWidth()) { Text(answerLabel) }
+            if (reveal) ReadingSide(model, card, true, selected, wide, folio)
         }
     }
 }
 
 @Composable
-private fun ReadingSide(model: StudyModel, card: Card, answer: Boolean, mode: ReadingMode, wide: Boolean) {
+private fun ReadingSide(model: StudyModel, card: Card, answer: Boolean, mode: ReadingMode, wide: Boolean, folio: Boolean) {
     val body = card.body
     val images = body.pages(answer)
     val label = if (answer) "参考答案" else "题干图，点按放大"
     val sideBySide = wide && mode == ReadingMode.BOTH
-    Sheet(Modifier.fillMaxWidth()) {
-        Text(if (answer) "答案与错因" else "题干", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    val content: @Composable ColumnScope.() -> Unit = {
+        if (!folio) Text(if (answer) "答案与错因" else "题干", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         if (!answer) {
-            Text(card.label, style = MaterialTheme.typography.titleMedium)
+            if (!folio) Text(card.label, style = MaterialTheme.typography.titleMedium)
             if (body.knowledgePoint.isNotEmpty() && body.title.isNotBlank()) Text(body.title)
         }
         else if (body.solution.isNotBlank()) Text(body.solution)
@@ -104,4 +108,6 @@ private fun ReadingSide(model: StudyModel, card: Card, answer: Boolean, mode: Re
         if (!answer && body.source.isNotBlank()) Text(body.source, style = MaterialTheme.typography.bodySmall)
         if (answer && images.isEmpty() && body.solution.isBlank()) Text("尚未补充答案，可对照原稿自行判断。")
     }
+    if (folio) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    else Sheet(Modifier.fillMaxWidth(), content)
 }

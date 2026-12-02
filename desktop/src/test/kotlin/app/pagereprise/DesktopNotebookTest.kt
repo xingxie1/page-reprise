@@ -165,6 +165,7 @@ class DesktopNotebookTest {
         assertTrue(out.readText().contains(formula))
         assertTrue(out.readText().contains("#001 · 定积分"))
         assertTrue(out.readText().contains("只在展开后显示"))
+        ui.onNodeWithTag("card-actions").performScrollTo().performClick()
         ui.onNodeWithText("编辑题目").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(Page.EDITOR, model.page); assertEquals(model.cards.single().id, model.editor.card) }
     }
@@ -227,7 +228,7 @@ class DesktopNotebookTest {
             try {
                 list.performTouchInput {
                     val start = if (forward) .82f else .18f
-                    val end = if (forward) .56f else .44f
+                    val end = if (forward) .43f else .57f
                     down(Offset(width * start, height * .72f))
                     moveTo(Offset(width * end, height * .72f), delayMillis = 120)
                 }
@@ -237,15 +238,17 @@ class DesktopNotebookTest {
                 assertFalse("The tab fill moves before release", chips.contentEquals(pixels(filters)))
                 assertArrayEquals("Wide preview", right, pixels(preview))
                 val delta = list.fetchSemanticsNode().positionInRoot.x - startX
-                assertEquals("The page moves the same distance as the finger", listWidth * (if (forward) -.26f else .26f), delta, 2f)
+                assertEquals("The page moves the same distance as the finger", listWidth * (if (forward) -.39f else .39f), delta, 2f)
                 list.performTouchInput { up() }
             } finally { ui.mainClock.autoAdvance = true }
             ui.waitForIdle()
         }
         checkSlide(true)
         ui.onNodeWithTag("filter:已到期").assertIsSelected()
-        preview.assertExists()
-        checkSlide(false)
+        preview.assertDoesNotExist()
+        ui.onNodeWithText("今天没有到期题目").assertIsDisplayed()
+        list.performTouchInput { swipeRight() }
+        ui.onNodeWithTag("folio-paper").assertExists()
         ui.onNodeWithTag("filter:全部").assertIsSelected()
         list.performTouchInput { swipe(Offset(width * .7f, height * .8f), Offset(width * .7f - 22f, height * .8f)) }
         ui.onNodeWithTag("filter:全部").assertIsSelected()
@@ -260,8 +263,28 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("filter:已到期").performClick()
         search.assertTextContains("二重积分")
         ui.onNodeWithTag("choose-book:true").performClick()
-        search.assertTextEquals("只搜索这一本", "")
+        search.assertTextEquals("搜索本册", "")
         ui.onNodeWithTag("filter:全部").assertIsSelected()
+    }
+
+    @Test fun folioOpensFirstPagesWithinResultsAndClearsAnswersWhenTurning() {
+        val fixtures = listOf("甲", "乙", "丙").map { Event.create("math", Body(title = "页" + it, solution = "解" + it)) }
+        runBlocking { platform.store.merge(model.owner, fixtures, true) }
+        ui.runOnIdle { model.foreground(); model.openBook("math", false) }
+        ui.waitUntil(10000) { model.book.size == 3 }
+        val ordered = ui.runOnIdle { model.book }
+        ui.onNodeWithTag("book-position").assertTextEquals("1 / 3")
+        ui.onNodeWithTag("book-prev").assertIsNotEnabled()
+        ui.onNodeWithTag("book-item:" + ordered[0].id).assertIsSelected()
+        ui.onNodeWithText("核对答案与错因").performScrollTo().performClick()
+        ui.onNodeWithText(ordered[0].body.solution).assertExists()
+        ui.onNodeWithTag("book-next").performClick()
+        ui.onNodeWithTag("book-position").assertTextEquals("2 / 3")
+        ui.onNodeWithTag("book-item:" + ordered[1].id).assertIsSelected()
+        ui.onNodeWithText(ordered[1].body.solution).assertDoesNotExist()
+        ui.onNodeWithTag("book-search").performTextReplacement(ordered.last().body.title)
+        ui.onNodeWithTag("book-position").assertTextEquals("1 / 1")
+        ui.onNodeWithTag("book-next").assertIsNotEnabled()
     }
 
     @Test fun imageImportStartsInTheWindowsPicturesFolder() {
@@ -275,7 +298,7 @@ class DesktopNotebookTest {
         }
     }
 
-    @Test fun scrollingPastSearchLeavesRowsInTheFilterSwipeRegion() {
+    @Test fun scrollingTheThumbnailStripKeepsSearchAvailableAndSwipesFilterItsResults() {
         val cards = (1..30).map { Event.create("math", Body(title = "练习 " + it)) }
         runBlocking { platform.store.merge(model.owner, cards, true) }
         ui.runOnIdle { model.foreground(); model.openBook("math", false) }
@@ -284,10 +307,10 @@ class DesktopNotebookTest {
         list.performTouchInput { swipeUp() }
         ui.runOnIdle { assertFalse(model.focus); assertEquals(Page.BOOK, model.page) }
         list.performScrollToIndex(20)
-        ui.onNodeWithTag("book-search").assertIsNotDisplayed()
+        ui.onNodeWithTag("book-search").assertIsDisplayed()
         list.performTouchInput { swipeLeft() }
         ui.onNodeWithTag("filter:已到期").assertIsSelected()
-        ui.onNodeWithText("选一道题，在这里预览。").assertIsDisplayed()
+        ui.onNodeWithText("今天没有到期题目").assertIsDisplayed()
     }
 
     @Test fun captureTwiceResumeDraftViewAndRestoreFromSubjectTrash() {
@@ -318,10 +341,12 @@ class DesktopNotebookTest {
         ui.onNodeWithContentDescription("题干图，点按放大").performScrollTo().performClick()
         ui.onNodeWithTag("photo-viewer").assertExists()
         ui.onNodeWithContentDescription("关闭大图").performClick()
+        ui.onNodeWithTag("card-actions").performScrollTo().performClick()
         ui.onNodeWithText("删除错题").performScrollTo().performClick()
         ui.onNodeWithText("移入回收站").performClick()
         ui.waitUntil(10000) { model.discarded.size == 1 && model.cards.isEmpty() }
-        ui.onNodeWithText("回收站").performScrollTo().performClick()
+        ui.onNodeWithTag("book-more").performClick()
+        ui.onNodeWithText("回收站").performClick()
         ui.onNodeWithText("恢复到普通本").performScrollTo().performClick()
         ui.waitUntil(10000) { model.discarded.isEmpty() && model.cards.size == 1 }
         assertEquals("math", model.cards.single().subject)

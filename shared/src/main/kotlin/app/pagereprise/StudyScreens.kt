@@ -1,5 +1,7 @@
 package app.pagereprise
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -11,8 +13,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pagereprise.core.*
@@ -147,7 +151,7 @@ internal fun Confirm(title: String, description: String, action: String, cancel:
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false) {
+internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false, folio: Boolean = false) {
     var reveal by rememberSaveable(card.id) { mutableStateOf(false) }
     var moving by remember(card.id) { mutableStateOf(false) }
     var target by remember(card.id) { mutableStateOf("") }
@@ -155,8 +159,20 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
     var deleting by remember(card.id) { mutableStateOf(false) }
     var confirmChoice by remember(card.id) { mutableStateOf<Event?>(null) }
     val export = rememberDocumentExporter(markdown = true) { model.exportReading(card, it) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Heading("题目详情", status(card))
+    var more by rememberSaveable(card.id) { mutableStateOf(false) }
+    var history by rememberSaveable(card.id) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val details: @Composable ColumnScope.() -> Unit = {
+        if (folio) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(Subjects.name(card.subject) + if (card.plan.focus) " · 重点本" else " · 普通本", style = MaterialTheme.typography.labelMedium)
+                Text(card.numberLabel, style = MaterialTheme.typography.labelMedium)
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            val title = card.body.knowledgePoint.ifBlank { card.body.title }
+            if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+            Text(status(card), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        } else Heading("题目详情", status(card))
         if (card.conflict) Sheet(Modifier.fillMaxWidth()) {
             Heading("请核对双端记录", "请选择保留的结果；核对前该题不计入待办。")
             val options = when { card.moveConflict -> card.moves; card.editConflict -> card.edits; else -> card.votes }
@@ -181,9 +197,13 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
                 }, enabled = !model.busy) { Text(StudyDays.date(option.at).toString() + " · " + label.take(80)) }
             }
         }
-        if (widePreview && card.body.readings != null) TextButton(onClick = { model.detail(card) }) { Text("展开阅读") }
-        ReadingQuestion(model, card, reveal, widePreview) { reveal = !reveal }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!folio && widePreview && card.body.readings != null) TextButton(onClick = { model.detail(card) }) { Text("展开阅读") }
+        ReadingQuestion(model, card, reveal, widePreview, folio) { reveal = !reveal }
+        if (folio) Row {
+            TextButton({ more = !more }, Modifier.testTag("card-actions")) { Text("题目操作") }
+            TextButton({ history = !history }) { Text("复习记录 · " + card.history.size) }
+        }
+        if (!folio || more) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton(onClick = { model.detail(card); model.editCard(card) }, enabled = !card.conflict) { Text("编辑题目") }
             if (!card.conflict) TextButton(onClick = { export(Subjects.name(card.subject) + "-" + card.number + ".md") }) { Text("导出 Markdown") }
             TextButton(onClick = { moving = !moving }, enabled = !card.conflict) { Text("更正科目") }
@@ -195,13 +215,21 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
         if (moving) FlowRow { model.selectable.filterNot { it == card.subject }.forEach { key ->
             TextButton(onClick = { target = key }) { Text(Subjects.name(key)) }
         } }
-        Heading("复习记录", "实际提交日 · 共 " + card.history.size + " 轮")
-        card.history.asReversed().forEach { step ->
+        if (!folio || history) Heading("复习记录", "实际提交日 · 共 " + card.history.size + " 轮")
+        if (!folio || history) card.history.asReversed().forEach { step ->
             val vote = step.votes.first()
             Text(StudyDays.date(vote.at).toString() + "    " + (if (vote.value == "right") "做对" else "没做对") +
                 "    " + (step.after.due?.let { "下次 " + it } ?: "已掌握"))
         }
     }
+    val scroll = rememberScrollState()
+    if (folio) Column(Modifier.fillMaxSize().testTag("folio-paper").verticalScroll(scroll).padding(if (widePreview) 20.dp else 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(Modifier.widthIn(max = 760.dp).fillMaxWidth(), shape = RoundedCornerShape(4.dp),
+            color = androidx.compose.ui.graphics.Color(0xFFFFFEF8), border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp) {
+            Column(Modifier.padding(if (widePreview) 24.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = details)
+        }
+    } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = details)
     if (target.isNotBlank()) Confirm("更正科目", Subjects.name(card.subject) + " → " + Subjects.name(target) + "。本别、日期和历史不变。", "移动原题", { target = "" }) {
         model.move(card, target); target = ""; moving = false
     }
