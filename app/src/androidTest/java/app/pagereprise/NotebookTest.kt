@@ -340,7 +340,9 @@ class NotebookTest {
             screen.waitUntil(10000) { model.page == Page.TODAY && model.dueCards.none { it.id == first.id } }
             assertTrue(model.dueCards.any { it.id == last.id })
             screen.runOnIdle { model.newEditor() }
-            screen.onNodeWithText("操作系统", useUnmergedTree = true).performScrollTo().assertExists()
+            screen.onNodeWithTag("editor-subject").performScrollTo().performClick()
+            screen.onNodeWithTag("editor-subject:cs-os").performScrollTo().performClick()
+            assertEquals("cs-os", model.editor.subject)
             assertFalse("cs" in model.selectable)
             screen.runOnIdle { model.settings() }
             screen.onNodeWithText("408 学科设置").assertDoesNotExist()

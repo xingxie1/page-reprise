@@ -104,6 +104,17 @@ class DesktopNotebookTest {
         assertTrue(model.dueCards.isEmpty())
     }
 
+    @Test fun bookSubjectMenuKeepsTheBookTypeAndChangesTheSubject() {
+        ui.runOnIdle { model.openBook("english", true) }
+        ui.onNodeWithTag("book-subject").performClick()
+        ui.onNodeWithTag("book-subject:english").assertIsSelected()
+        ui.onNodeWithTag("book-subject:cs-os").performScrollTo().performClick()
+        ui.onNodeWithTag("book-subject-menu").assertDoesNotExist()
+        ui.onNodeWithTag("book-subject").assertTextContains("操作系统")
+        ui.onNodeWithTag("choose-book:true").assertIsSelected()
+        ui.runOnIdle { assertEquals("cs-os", model.subject) }
+    }
+
     @Test fun questionTextOpensFirstAndCanBeComparedEditedAndExported() {
         ui.runOnIdle { model.newEditor("math") }
         paste(0x188090)

@@ -44,7 +44,7 @@ internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean = false) {
                 TextButton({ model.newConcept() }, Modifier.testTag("new-concept")) { Text("＋ 添加知识点") }
                 TextButton({ rules = true }) { Text("抽取规则") }
             }
-            if (libraryOnly) ConceptList(model, rows, Modifier.weight(1f))
+            if (libraryOnly) ConceptList(model, rows, Modifier.weight(1f), standalone = true)
             else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 val colors = MaterialTheme.colorScheme
                 Surface(Modifier.weight(if (split) 1.65f else 1f).fillMaxHeight().testTag("concept-study-card"),
@@ -71,13 +71,13 @@ internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean = false) {
 }
 
 @Composable
-private fun ConceptList(model: StudyModel, rows: List<Concept>, modifier: Modifier) {
+private fun ConceptList(model: StudyModel, rows: List<Concept>, modifier: Modifier, standalone: Boolean = false) {
     val drafts = model.drafts.filter { it.concept && (model.conceptSubject == null || it.subject == model.conceptSubject) }
     val colors = MaterialTheme.colorScheme
     Surface(modifier.fillMaxHeight(), shape = shelfShape, color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         LazyColumn(Modifier.fillMaxSize().testTag("concept-library"), contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            item { Text("知识点库 · " + rows.size + " 条", Modifier.padding(6.dp), style = MaterialTheme.typography.titleMedium) }
+            item { Text((if (standalone) "共 " else "知识点库 · ") + rows.size + " 条", Modifier.padding(6.dp), style = MaterialTheme.typography.titleMedium) }
             if (rows.isEmpty()) item { Text("这个科目范围还没有知识点。", Modifier.padding(6.dp), color = colors.onSurfaceVariant) }
             items(rows, key = { it.id }) { item ->
                 val active = item.id == model.conceptDraw?.concept
