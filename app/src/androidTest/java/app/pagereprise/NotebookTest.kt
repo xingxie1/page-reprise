@@ -99,7 +99,10 @@ class NotebookTest {
     private fun pickInBook(title: String) {
         screen.waitUntil(15000) { screen.activity.model.ready && screen.activity.model.book.any { it.label.contains(title) } }
         val narrow = screen.onAllNodesWithTag("book-directory").fetchSemanticsNodes().isNotEmpty()
-        if (narrow) screen.onNodeWithTag("book-directory").performClick()
+        if (narrow) {
+            screen.onNodeWithTag("book-directory").assertIsDisplayed().performTouchInput { click(center) }
+            screen.waitUntil(5000) { screen.onAllNodesWithTag("book-index").fetchSemanticsNodes().isNotEmpty() }
+        }
         val list = hasTestTag(if (narrow) "book-index" else "book-list")
         val label = hasText(title, substring = true)
         screen.onNode(list).performScrollToNode(label)
@@ -181,6 +184,13 @@ class NotebookTest {
         screen.waitUntil(10000) { model.cards.any { it.body.title == title } }
         screen.activityRule.scenario.recreate()
         screen.onNodeWithTag("book:math:false").performClick()
+        screen.runOnIdle { screen.activity.model.message = "目录上方显示保存提示" }
+        screen.onNodeWithText("目录上方显示保存提示").assertExists()
+        if (screen.onAllNodesWithTag("book-directory").fetchSemanticsNodes().isNotEmpty()) {
+            val notice = screen.onNodeWithText("目录上方显示保存提示").fetchSemanticsNode().boundsInRoot
+            val directory = screen.onNodeWithTag("book-directory").fetchSemanticsNode().boundsInRoot
+            assertTrue(notice.bottom <= directory.top)
+        }
         pickInBook(title)
         screen.onNodeWithTag("folio-paper").assertIsDisplayed()
         screen.onNodeWithTag("book-directory").let { directory ->

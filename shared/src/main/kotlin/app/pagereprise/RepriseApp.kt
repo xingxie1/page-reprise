@@ -42,7 +42,10 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         }
         Box(Modifier.fillMaxSize()) {
             val background = if (model.viewedPhoto == null) Modifier else Modifier.clearAndSetSemantics { }
-            Scaffold(modifier = background, containerColor = colors.background, contentColor = colors.onBackground, snackbarHost = { SnackbarHost(snacks) }) { padding ->
+            Scaffold(modifier = background, containerColor = colors.background, contentColor = colors.onBackground, snackbarHost = {
+                val clearance = if (model.page == Page.BOOK) 52.dp else 0.dp
+                SnackbarHost(snacks, Modifier.padding(bottom = clearance))
+            }) { padding ->
                 BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()) {
                     val root = model.page in listOf(Page.HOME, Page.BOOK, Page.CONCEPTS, Page.CONCEPT_REVIEW)
                     val rail = root && maxWidth >= 840.dp
