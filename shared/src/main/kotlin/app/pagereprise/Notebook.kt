@@ -45,6 +45,10 @@ private data class NotebookPage(val focus: Boolean, val filter: BookFilter, val 
 
 @Composable
 internal fun Book(model: StudyModel, bookTurn: PageTurn) {
+    if (!model.ready) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("正在读取题本…") }
+        return
+    }
     key(model.owner, model.subject, model.focus) {
         BoxWithConstraints(Modifier.fillMaxSize()) { NotebookPages(model, bookTurn, maxWidth >= 700.dp) }
     }
@@ -84,7 +88,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean) 
                 if (page.book.any { it.due(page.today) }) Button({ model.start(false) }) { Text("开始到期复习") }
                 else TextButton({ model.start(true, rows) }, enabled = rows.any { !it.conflict }) { Text("手动抽练") }
             }
-            BookMenu(model, page, !wide)
+            if (!wide || !page.focus || page.book.any { it.due(page.today) }) BookMenu(model, page, !wide)
         }
         Row(Modifier.fillMaxWidth().then(filterSwipe).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SlidingTabs(BookFilter.entries.map { it.label }, filter.ordinal, turn, if (nextBook == null) filterTurn.target else 0,
@@ -154,7 +158,7 @@ private fun BookMenu(model: StudyModel, page: NotebookPage, compact: Boolean) {
         DropdownMenu(show, { show = false }, shape = shelfShape, containerColor = MaterialTheme.colorScheme.surface) {
             if (compact && page.book.any { it.due(page.today) }) DropdownMenuItem(text = { Text("开始到期复习") },
                 onClick = { show = false; model.start(false) })
-            DropdownMenuItem(text = { Text("手动抽练") }, enabled = page.rows.any { !it.conflict },
+            if (compact || page.book.any { it.due(page.today) }) DropdownMenuItem(text = { Text("手动抽练") }, enabled = page.rows.any { !it.conflict },
                 onClick = { show = false; model.start(true, page.rows) })
             if (!page.focus) DropdownMenuItem(text = { Text("回收站") }, onClick = { show = false; model.openTrash() })
         }

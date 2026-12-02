@@ -97,6 +97,7 @@ class NotebookTest {
     }
 
     private fun pickInBook(title: String) {
+        screen.waitUntil(15000) { screen.activity.model.ready && screen.activity.model.book.any { it.label.contains(title) } }
         val narrow = screen.onAllNodesWithTag("book-directory").fetchSemanticsNodes().isNotEmpty()
         if (narrow) screen.onNodeWithTag("book-directory").performClick()
         val list = hasTestTag(if (narrow) "book-index" else "book-list")
@@ -193,7 +194,7 @@ class NotebookTest {
                 screen.onNodeWithTag("folio-paper").assertIsDisplayed()
             }
         }
-        val item = model.cards.first { it.body.title == title }
+        val item = screen.activity.model.cards.first { it.body.title == title }
         assertEquals(StudyDays.today().plusDays(1), item.plan.due)
         assertFalse(item.plan.focus)
     }

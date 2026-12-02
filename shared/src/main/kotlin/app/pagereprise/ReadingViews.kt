@@ -1,6 +1,9 @@
 package app.pagereprise
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,8 +56,17 @@ internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, wid
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (hasText) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ReadingMode.entries.forEach { choice -> FilterChip(mode == choice, { mode = choice }, { Text(choice.label) },
-                        modifier = Modifier.testTag("read-mode-" + choice.name)) }
+                    ReadingMode.entries.forEach { choice ->
+                        val tab = Modifier.testTag("read-mode-" + choice.name)
+                        if (folio) {
+                            Box(tab.widthIn(min = 48.dp).height(48.dp)
+                                .selectable(mode == choice, role = Role.Tab) { mode = choice }, contentAlignment = Alignment.Center) {
+                                Text(choice.label, color = if (mode == choice) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (mode == choice) HorizontalDivider(Modifier.align(Alignment.BottomCenter).width(32.dp),
+                                    thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
+                            }
+                        } else FilterChip(mode == choice, { mode = choice }, { Text(choice.label) }, modifier = tab)
+                    }
                     if (mode != ReadingMode.IMAGE) {
                         TextButton(onClick = { model.resizeReading(-2) }, enabled = model.readingSize > 15) { Text("小字") }
                         TextButton(onClick = { model.resizeReading(2) }, enabled = model.readingSize < 25) { Text("大字") }
