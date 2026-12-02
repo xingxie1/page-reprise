@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.*
 import androidx.core.view.WindowCompat
 import org.junit.Assert.*
 import org.junit.Rule
@@ -17,7 +17,7 @@ import org.junit.Test
 class AppearanceTest {
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
 
-    @Test fun launcherMaskPreservesTheLoopAtHomeScreenSize() {
+    @Test fun launcherMaskPreservesThreeBookSpinesAndShelf() {
         val activity = screen.activity
         val icon = activity.packageManager.getApplicationIcon(activity.applicationInfo) as AdaptiveIconDrawable
         val size = 96
@@ -25,28 +25,41 @@ class AppearanceTest {
         try {
             icon.setBounds(0, 0, size, size)
             icon.draw(Canvas(bitmap))
-            assertEquals(Color.rgb(25, 29, 35), bitmap.getPixel(size / 2, size / 2))
-            val brightColumns = (0 until size).filter { x ->
-                (0 until size).any { y -> Color.green(bitmap.getPixel(x, y)) > 180 }
-            }
-            // The approved mark fills about 62% of the tile, with room for the launcher mask.
-            assertTrue(brightColumns.first() in 15..21)
-            assertTrue(brightColumns.last() in 74..80)
+            fun dark(x: Int, y: Int) = bitmap.getPixel(x, y).let { Color.alpha(it) == 255 && Color.green(it) in 65..120 }
+            // Three separate spines at mid-height, with mint gaps and a shelf underneath.
+            val center = (8 until size - 8).filter { dark(it, 49) }
+            assertEquals(3, center.count { it - 1 !in center })
+            assertTrue((60..84).any { y -> (18..77).count { x -> dark(x, y) } >= 54 })
+            assertTrue((6..30).any { y -> bitmap.getPixel(48, y) == Color.rgb(182, 233, 216) })
         } finally {
             bitmap.recycle()
         }
     }
 
-    @Test fun dashboardUsesGraphiteAndLimeWithLightSystemBarIcons() {
+    @Test fun settingsSwitchesExposeTheirStateAndReadingSizePersistsInPreferences() {
+        val model = screen.activity.model
+        val original = model.readingSize
+        try {
+            screen.runOnIdle { model.resizeReading(17 - original); model.settings() }
+            screen.onNodeWithTag("large-reading").performScrollTo().assertIsOff().performClick().assertIsOn()
+            screen.runOnIdle { assertEquals(21, model.readingSize); model.home(); model.settings() }
+            screen.onNodeWithTag("large-reading").performScrollTo().assertIsOn().performClick().assertIsOff()
+            screen.runOnIdle { assertEquals(17, model.readingSize) }
+        } finally { screen.runOnIdle { model.resizeReading(original - model.readingSize); model.home() } }
+    }
+
+    @Test fun dashboardUsesMintPaperAndDarkSystemBarIcons() {
         val hero = screen.onNodeWithTag("open-today").captureToImage().toPixelMap()
-        val button = screen.onNodeWithTag("new-card").captureToImage().toPixelMap()
-        assertEquals(Color.rgb(44, 52, 52), hero[hero.width * 4 / 5, hero.height * 3 / 4].toArgb())
-        assertEquals(Color.rgb(215, 239, 116), button[button.width / 5, button.height / 2].toArgb())
+        val mint = Color.rgb(203, 233, 217)
+        val samples = (4 until hero.width - 4 step 4).flatMap { x ->
+            (4 until hero.height - 4 step 4).map { y -> hero[x, y].toArgb() }
+        }
+        assertTrue("Mint background fills most of the hero", samples.count { it == mint } > samples.size / 2)
         screen.runOnIdle {
             val window = screen.activity.window
             val bars = WindowCompat.getInsetsController(window, window.decorView)
-            assertFalse(bars.isAppearanceLightStatusBars)
-            assertFalse(bars.isAppearanceLightNavigationBars)
+            assertTrue(bars.isAppearanceLightStatusBars)
+            assertTrue(bars.isAppearanceLightNavigationBars)
         }
     }
 }

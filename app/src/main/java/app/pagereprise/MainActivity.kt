@@ -17,8 +17,8 @@ class MainActivity : ComponentActivity() {
     private var initialShare: String? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val darkBars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = darkBars, navigationBarStyle = darkBars)
+        val mintBars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.DKGRAY)
+        enableEdgeToEdge(statusBarStyle = mintBars, navigationBarStyle = mintBars)
         savedInstanceState?.getString("currentEditor")?.let { model.resumeEditor(it, savedInstanceState.getString("editorOwner")) }
         setContent { CompositionLocalProvider(LocalAndroidWindow provides window) { RepriseApp(model) } }
         val photos = sharedImages(intent)

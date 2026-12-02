@@ -1,45 +1,25 @@
 package app.pagereprise
 
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-private val graphite = Color(0xFF191D20)
-private val panel = Color(0xFF252B2D)
-private val raised = Color(0xFF2E3536)
-private val chalk = Color(0xFFF3F3E8)
-private val lime = Color(0xFFD7EF74)
-internal val launcherBackground = Color(0xFF191D23)
-
-internal val graphiteColors = darkColorScheme(
-    primary = lime,
-    onPrimary = Color(0xFF20241C),
-    primaryContainer = Color(0xFF2C3434),
-    onPrimaryContainer = Color(0xFFF5F6EA),
-    inversePrimary = Color(0xFF4C6016),
-    secondary = Color(0xFFC6CDBE),
-    onSecondary = Color(0xFF242B25),
-    secondaryContainer = Color(0xFF3C4940),
-    onSecondaryContainer = Color(0xFFE5E8DB),
-    tertiary = Color(0xFFF0C68A),
-    onTertiary = Color(0xFF3B2C16),
-    tertiaryContainer = Color(0xFF534128),
-    onTertiaryContainer = Color(0xFFFFE1B4),
-    background = graphite,
-    onBackground = chalk,
-    surface = panel,
-    onSurface = chalk,
-    surfaceVariant = raised,
-    onSurfaceVariant = Color(0xFFBEC6BF),
-    outline = Color(0xFF83988B),
-    outlineVariant = Color(0xFF56615F),
-    inverseSurface = Color(0xFFE1E6DC),
-    inverseOnSurface = Color(0xFF252B27),
-    surfaceTint = lime,
-    surfaceDim = graphite,
-    surfaceBright = Color(0xFF404749),
-    surfaceContainerLowest = Color(0xFF141719),
-    surfaceContainerLow = Color(0xFF202628),
-    surfaceContainer = panel,
-    surfaceContainerHigh = raised,
-    surfaceContainerHighest = Color(0xFF363E40)
+internal val apricot = Color(0xFFFBF2E7)
+internal val apricotLine = Color(0xFFD9BFA8)
+internal val mintColors = lightColorScheme(
+    primary = Color(0xFF155E53), onPrimary = Color(0xFFF7FFFA),
+    primaryContainer = Color(0xFFCBE9D9), onPrimaryContainer = Color(0xFF143D38),
+    secondary = Color(0xFF45665F), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFC8E9DB), onSecondaryContainer = Color(0xFF154F47),
+    tertiary = Color(0xFF794C30), onTertiary = Color.White,
+    tertiaryContainer = apricot, onTertiaryContainer = Color(0xFF593C28),
+    background = Color(0xFFF0F7F3), onBackground = Color(0xFF143D38),
+    surface = Color(0xFFFBFFFC), onSurface = Color(0xFF143D38),
+    surfaceVariant = Color(0xFFE1EFE7), onSurfaceVariant = Color(0xFF45665F),
+    outline = Color(0xFF67897B), outlineVariant = Color(0xFFBFD7CA),
+    inverseSurface = Color(0xFF20453E), inverseOnSurface = Color(0xFFF0F7F3),
+    inversePrimary = Color(0xFF9DD9C4), surfaceTint = Color(0xFF155E53),
+    surfaceDim = Color(0xFFD6E5DD), surfaceBright = Color(0xFFFBFFFC),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F9F5),
+    surfaceContainer = Color(0xFFEEF6F0), surfaceContainerHigh = Color(0xFFE1EFE7),
+    surfaceContainerHighest = Color(0xFFDCEBE2)
 )

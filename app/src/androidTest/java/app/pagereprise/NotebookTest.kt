@@ -162,7 +162,8 @@ class NotebookTest {
         screen.onNodeWithTag("new-card").performClick()
         screen.onNodeWithTag("question-text").performTextInput(title)
         screen.onNodeWithTag("save-card").assertIsNotEnabled()
-        screen.onNodeWithText("数学", useUnmergedTree = true).performScrollTo().performClick()
+        screen.onNodeWithTag("editor-subject").performScrollTo().performClick()
+        screen.onNodeWithTag("editor-subject:math").performClick()
         screen.onNodeWithTag("save-card").performScrollTo().performClick()
         screen.waitUntil(10000) { model.cards.any { it.body.title == title } }
         screen.activityRule.scenario.recreate()
@@ -269,7 +270,8 @@ class NotebookTest {
             val draftId = model.editor.draft
             assertTrue(model.editor.subject.isEmpty())
             screen.onNodeWithTag("save-card").assertIsNotEnabled()
-            screen.onNodeWithText("数学", useUnmergedTree = true).performScrollTo().performClick()
+            screen.onNodeWithTag("editor-subject").performScrollTo().performClick()
+            screen.onNodeWithTag("editor-subject:math").performClick()
             screen.runOnIdle {
                 activity.startActivity(Intent(activity, MainActivity::class.java).apply {
                     action = Intent.ACTION_VIEW

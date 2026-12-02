@@ -82,7 +82,9 @@ class AlbumImportTest {
             assertEquals(1, model.editor.body.answers.size)
             ui.runOnIdle { model.home() }
             ui.onNodeWithTag("open-concepts").performClick()
-            ui.onNodeWithTag("concept-scope:cs-net").performScrollTo().performClick()
+            ui.onNodeWithTag("concept-scope").performClick()
+            ui.onNodeWithTag("concept-scope:all").assertIsSelected()
+            ui.onNodeWithTag("concept-scope:cs-net").performClick()
             ui.onNodeWithTag("new-concept").performClick()
             ui.onNodeWithTag("auto-transcribe-concept").assertIsOff()
             select("＋ 添加知识点图片", stem) { model.editor.body.pictures.size == 2 && !model.busy }
@@ -93,10 +95,24 @@ class AlbumImportTest {
             val cardsBefore = model.cards
             ui.onNodeWithTag("save-card").performScrollTo().performClick()
             ui.waitUntil(10000) { !model.busy && model.concepts.any { it.id == id } }
-            ui.onNodeWithTag("concept-draw").performScrollTo().performClick()
+            ui.waitUntil(10000) { model.conceptDraw != null && model.page == Page.CONCEPT_REVIEW }
             val picked = model.concepts.first { it.id == model.conceptDraw?.concept }
             assertEquals("cs-net", picked.subject)
             ui.onNodeWithText("显示内容").performScrollTo().performClick()
+            val draw = requireNotNull(model.conceptDraw).id
+            val narrow = ui.activity.resources.configuration.screenWidthDp < 700
+            if (narrow) {
+                ui.onNodeWithTag("concept-library").assertDoesNotExist()
+                ui.onNodeWithTag("open-library").performClick()
+                ui.onNodeWithTag("concept-library").assertIsDisplayed()
+                ui.onNodeWithTag("concept-study-card").assertDoesNotExist()
+                ui.onNodeWithText("‹ 返回").performClick()
+                assertEquals(draw, model.conceptDraw?.id)
+                assertTrue(model.conceptRevealed)
+            } else {
+                ui.onNodeWithTag("concept-library").assertIsDisplayed()
+                ui.onNodeWithTag("open-library").assertDoesNotExist()
+            }
             ui.onNodeWithText("忘记").performClick()
             ui.waitUntil(10000) { !model.busy && model.concepts.first { it.id == picked.id }.forgotten == picked.forgotten + 1 }
             for (expectedWeight in listOf(4.0, 2.0, 1.0, 0.75, 0.5)) {
@@ -107,8 +123,10 @@ class AlbumImportTest {
                 ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
                 assertEquals(expectedWeight, model.concepts.single { it.id == picked.id }.baseWeight, 0.0)
             }
-            ui.onNodeWithText("‹ 返回").performClick()
-            ui.onNodeWithTag("concept-scope:all").performClick().assertIsSelected()
+            ui.onNodeWithTag("concept-scope").performClick()
+            ui.onNodeWithTag("concept-scope:cs-net").assertIsSelected()
+            ui.onNodeWithTag("concept-scope:all").performClick()
+            ui.onNodeWithTag("concept-scope").assertTextContains("全部科目")
             assertEquals(cardsBefore, model.cards)
         } finally { images.forEach { resolver.delete(it, null, null) } }
     }

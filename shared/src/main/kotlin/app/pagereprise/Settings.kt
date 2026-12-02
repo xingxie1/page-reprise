@@ -31,7 +31,8 @@ internal fun Settings(model: StudyModel) {
     val exporter = rememberDocumentExporter(receive = model::export)
     val importer = rememberBackupImporter(model::stage)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("账号与数据", style = MaterialTheme.typography.headlineSmall)
+        Heading("设置")
+        ReadingKeySettings(model)
         model.updates?.let { updates ->
             Sheet(Modifier.fillMaxWidth()) {
                 Heading("版本更新", "当前版本 " + updates.installed)
@@ -66,7 +67,6 @@ internal fun Settings(model: StudyModel) {
                 }
             }
         }
-        ReadingKeySettings(model)
         Sheet(Modifier.fillMaxWidth()) {
             Heading("整库备份", "包含错题、知识点、原图、识别文字和复习记录。")
             if (model.session == null) Text("试用备份绑定本次安装。换机请先迁入受邀账号，账号备份可跨设备恢复。")
@@ -100,6 +100,9 @@ internal fun ReadingKeySettings(model: StudyModel) {
         Heading("图片识别", if (model.hasReadingKey) "此设备已配置 DeepSeek" else "此设备尚未配置 DeepSeek")
         AutomaticReadingSwitch(model)
         AutomaticReadingSwitch(model, concept = true)
+        ShelfSwitch("放大阅读文字", "应用于题目和知识点的识别文字。", model.readingSize > 17, "large-reading") {
+            model.resizeReading((if (it) 21 else 17) - model.readingSize)
+        }
         OutlinedButton(onClick = { edit = true }) { Text(if (model.hasReadingKey) "更换本机 Key" else "设置本机 Key") }
         if (model.hasReadingKey) TextButton(onClick = { model.setReadingKey(null) }) { Text("清除本机 Key") }
     }
@@ -110,17 +113,10 @@ internal fun ReadingKeySettings(model: StudyModel) {
 internal fun AutomaticReadingSwitch(model: StudyModel, concept: Boolean = false) {
     var needsKey by remember(model.owner) { mutableStateOf(false) }
     val enabled = model.automaticReadingFor(concept)
-    Row(Modifier.fillMaxWidth().testTag(if (concept) "auto-transcribe-concept" else "auto-transcribe").toggleable(value = enabled, role = Role.Switch,
-        onValueChange = { if (it && !model.hasReadingKey) needsKey = true else model.setAutomaticReading(it, concept) })
-        .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            val label = when { concept -> "导入知识点图片时转为文字"; model.page == Page.SETTINGS -> "导入错题图片时转为文字"; else -> "导入图片时转为文字" }
-            Text(label, style = MaterialTheme.typography.titleSmall)
-            Text(if (enabled) "新图会发给 DeepSeek，按你的 Key 计费。" else "只保存原图，支持按张识别。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = enabled, onCheckedChange = null)
+    val label = when { concept -> "导入知识点图片时转为文字"; model.page == Page.SETTINGS -> "导入错题图片时转为文字"; else -> "导入图片时转为文字" }
+    ShelfSwitch(label, if (enabled) "新图会发给 DeepSeek，按你的 Key 计费。" else "只保存原图，支持按张识别。", enabled,
+        if (concept) "auto-transcribe-concept" else "auto-transcribe") {
+        if (it && !model.hasReadingKey) needsKey = true else model.setAutomaticReading(it, concept)
     }
     if (needsKey) ReadingKeyDialog(model, action = "保存并启用", saved = { model.setAutomaticReading(true, concept) }) { needsKey = false }
 }

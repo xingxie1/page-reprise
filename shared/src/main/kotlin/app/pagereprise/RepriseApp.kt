@@ -10,8 +10,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -22,7 +26,7 @@ import java.util.Locale
 
 @Composable
 fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) {
-    MaterialTheme(colorScheme = graphiteColors) {
+    MaterialTheme(colorScheme = mintColors) {
         val colors = MaterialTheme.colorScheme
         val todayList = key(model.owner) { rememberLazyListState() }
         val snacks = remember { SnackbarHostState() }
@@ -39,49 +43,56 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         Box(Modifier.fillMaxSize()) {
             val background = if (model.viewedPhoto == null) Modifier else Modifier.clearAndSetSemantics { }
             Scaffold(modifier = background, containerColor = colors.background, contentColor = colors.onBackground, snackbarHost = { SnackbarHost(snacks) }) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-                    val headerSwipe = if (model.page == Page.BOOK) Modifier.onNotebookSwipe(bookTurn, if (model.focus) 1 else 0, 1) else Modifier
-                    Row(Modifier.fillMaxWidth().height(56.dp).then(headerSwipe).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (model.page != Page.HOME) TextButton(onClick = navigateBack, enabled = !model.busy) { Text("‹ 返回") }
-                        else {
-                            Image(brandIcon(), contentDescription = null, modifier = Modifier.size(28.dp)
-                                .clip(RoundedCornerShape(23)).background(launcherBackground))
-                            Spacer(Modifier.width(8.dp))
-                            Text("循页", fontWeight = FontWeight.Black, fontSize = 24.sp)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        val shownFocus = if (model.page == Page.BOOK && bookTurn.showTarget) bookTurn.target == 1 else model.focus
-                        Text(if (model.page == Page.HOME) "PAGE REPRISE" else when(model.page) {
-                            Page.EDITOR -> if (model.editor.concept) "知识点库" else "录题工作台"
-                            Page.SETTINGS -> "账号与数据"; Page.ISSUES -> "待核对"
-                            Page.CONCEPTS, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> "知识点复习"
-                            Page.TODAY -> "今日复习"
-                            Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
-                            else -> Subjects.name(model.subject) + if (shownFocus) " · 永久重点本" else " · 普通错题本"
-                        }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        if (model.page == Page.HOME) TextButton(onClick = model::settings) { Text("设置") }
-                    }
-                    if (model.updates?.downloading == true) Text(model.updates.status, Modifier.padding(horizontal = 16.dp),
-                        style = MaterialTheme.typography.labelSmall)
-                    if (model.busy || model.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        when (model.page) {
-                            Page.HOME -> Home(model)
-                            Page.TODAY -> TodayScreen(model, todayList)
-                            Page.BOOK -> Book(model, bookTurn)
-                            Page.REVIEW -> Review(model)
-                            Page.CONCEPTS -> ConceptLibraryScreen(model)
-                            Page.CONCEPT_DETAIL -> ConceptDetail(model)
-                            Page.CONCEPT_REVIEW -> key(model.conceptDraw?.id) { ConceptReview(model) }
-                            Page.DETAIL -> {
-                                val card = model.cards.firstOrNull { it.id == model.selected }
-                                if (card != null) Details(model, card)
-                                else if (model.ready) LaunchedEffect(model.selected) { model.back() }
+                BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                    val root = model.page in listOf(Page.HOME, Page.BOOK, Page.CONCEPTS, Page.CONCEPT_REVIEW)
+                    val rail = root && maxWidth >= 840.dp
+                    val bottom = root && !rail && maxHeight >= 540.dp && model.page != Page.CONCEPT_REVIEW && model.page != Page.CONCEPTS
+                    Row(Modifier.fillMaxSize()) {
+                        if (rail) ShelfRail(model)
+                        Column(Modifier.weight(1f)) {
+                            val headerSwipe = if (model.page == Page.BOOK) Modifier.onNotebookSwipe(bookTurn, if (model.focus) 1 else 0, 1) else Modifier
+                            Row(Modifier.fillMaxWidth().height(52.dp).then(headerSwipe).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (model.page != Page.HOME) TextButton(onClick = navigateBack, enabled = !model.busy) { Text("‹ 返回") }
+                                else if (!rail) Brand()
+                                Spacer(Modifier.weight(1f))
+                                if (model.page == Page.HOME && !rail) IconButton(onClick = model::settings, modifier = Modifier.semantics { contentDescription = "设置" }) {
+                                    ShelfIcon(ShelfGlyph.SETTINGS)
+                                }
+                                if (root) RecordButton(model) else Text(when (model.page) {
+                                    Page.EDITOR -> if (model.editor.concept) "录入知识点" else "录题工作台"
+                                    Page.SETTINGS -> "账号与数据"
+                                    Page.ISSUES -> "待核对"
+                                    Page.CONCEPT_LIBRARY, Page.CONCEPT_DETAIL -> "知识点复习"
+                                    Page.TODAY -> "今日复习"
+                                    Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
+                                    else -> Subjects.name(model.subject) + if (model.focus) " · 重点错题本" else " · 普通错题本"
+                                }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                             }
-                            Page.EDITOR -> EditorScreen(model)
-                            Page.SETTINGS -> Settings(model)
-                            Page.ISSUES -> IssueBooks(model)
-                            Page.TRASH -> TrashScreen(model)
+                            HorizontalDivider(color = colors.outlineVariant)
+                            if (model.updates?.downloading == true) Text(model.updates.status, Modifier.padding(horizontal = 16.dp),
+                                style = MaterialTheme.typography.labelSmall)
+                            if (model.busy || model.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                                when (model.page) {
+                                    Page.HOME -> Home(model)
+                                    Page.TODAY -> TodayScreen(model, todayList)
+                                    Page.BOOK -> Book(model, bookTurn)
+                                    Page.REVIEW -> Review(model)
+                                    Page.CONCEPTS, Page.CONCEPT_REVIEW -> ConceptWorkspace(model)
+                                    Page.CONCEPT_LIBRARY -> ConceptWorkspace(model, libraryOnly = true)
+                                    Page.CONCEPT_DETAIL -> ConceptDetail(model)
+                                    Page.DETAIL -> {
+                                        val card = model.cards.firstOrNull { it.id == model.selected }
+                                        if (card != null) Details(model, card)
+                                        else if (model.ready) LaunchedEffect(model.selected) { model.back() }
+                                    }
+                                    Page.EDITOR -> EditorScreen(model)
+                                    Page.SETTINGS -> Settings(model)
+                                    Page.ISSUES -> IssueBooks(model)
+                                    Page.TRASH -> TrashScreen(model)
+                                }
+                            }
+                            if (bottom) ShelfBottomNav(model)
                         }
                     }
                 }
@@ -121,54 +132,35 @@ private fun Home(model: StudyModel) {
     val unknown = model.waitingForLibrary
     val next = model.cards.mapNotNull { it.plan.due }.filter { it.isAfter(model.today) }.minOrNull()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = if (maxWidth >= 640.dp) 2 else 1
-        LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val columns = when { maxWidth >= 680.dp -> 3; maxWidth >= 320.dp -> 2; else -> 1 }
+        val wide = maxWidth >= 640.dp
+        LazyColumn(Modifier.fillMaxSize().testTag("home-list"), contentPadding = PaddingValues(if (wide) 20.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Surface(onClick = model::openToday, modifier = Modifier.testTag("open-today"), color = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer, shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(model.today.format(DateTimeFormatter.ofPattern("MM月dd日 · EEEE", Locale.CHINA)), color = colors.secondary, style = MaterialTheme.typography.labelLarge)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("今日复习", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                            Text("查看全部 ›", style = MaterialTheme.typography.labelLarge)
-                        }
-                        Text(if (unknown) "正在等待题库数据" else due.size.toString() + " 题待复习", fontSize = 28.sp,
-                            color = if (unknown) colors.onPrimaryContainer else colors.primary)
-                        Text(if (unknown) (model.syncText.ifBlank { "首次同步完成前不统计待办。" })
-                            else if (due.isNotEmpty()) "其中逾期 " + due.count { it.plan.due!!.isBefore(model.today) } + " 题"
-                            else next?.let { "今天已经清空，下次复习 " + it } ?: "从一道值得再做的题开始。", color = colors.secondary)
-                    }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Heading("复习工作台")
+                    Text(model.today.format(DateTimeFormatter.ofPattern("M月d日 / EEEE", Locale.CHINA)),
+                        style = MaterialTheme.typography.labelMedium, color = colors.secondary)
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { model.newEditor() }, modifier = Modifier.weight(1f).testTag("new-card")) { Text("＋  录入一道题") }
-                    OutlinedButton(onClick = model::openConcepts, modifier = Modifier.weight(1f).testTag("open-concepts")) { Text("知识点复习") }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TodayTile(model, due, unknown, next, Modifier.weight(2.2f))
+                    ConceptTile(model, Modifier.weight(1f).heightIn(min = 168.dp), true)
+                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TodayTile(model, due, unknown, next, Modifier.fillMaxWidth())
+                    ConceptTile(model, Modifier.fillMaxWidth(), false)
                 }
             }
-            item { Heading("我的题本") }
-            items(model.subjects.chunked(columns)) { keys ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    keys.forEach { key ->
-                        val own = model.cards.filter { it.subject == key }
-                        Sheet(Modifier.weight(1f).testTag("subject:" + key).clip(RoundedCornerShape(16.dp))
-                            .clickable(role = Role.Button, onClickLabel = "打开" + Subjects.name(key) + "题本") { model.openBook(key, false) }) {
-                            Text(Subjects.name(key), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (focus in listOf(false, true)) {
-                                    val count = own.count { it.plan.focus == focus && it.due(model.today) }
-                                    OutlinedButton(onClick = { model.openBook(key, focus) }, modifier = Modifier.weight(1f).testTag("book:" + key + ":" + focus),
-                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surfaceVariant,
-                                            contentColor = if (focus) colors.primary else colors.onSurface),
-                                        border = BorderStroke(1.dp, if (focus) colors.outline else colors.outlineVariant),
-                                        contentPadding = PaddingValues(4.dp)) {
-                                        Text((if (focus) "重点  " else "普通  ") + if (unknown) "—" else count.toString())
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (keys.size < columns) Spacer(Modifier.weight(1f))
+            item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("我的题本", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(model.subjects.size.toString() + " 门科目", color = colors.secondary, style = MaterialTheme.typography.labelMedium)
+            } }
+            val keys = model.subjects.sortedBy { it == "politics" }
+            items(keys.chunked(columns)) { group ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.forEach { key -> SubjectTile(model, key, unknown, Modifier.weight(1f)) }
+                    repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             if (model.cards.any { it.conflict }) item { OutlinedButton(onClick = model::issues) { Text("核对双端记录 · " + model.cards.count { it.conflict } + " 题") } }
@@ -180,6 +172,96 @@ private fun Home(model: StudyModel) {
             }
             item { Text(if (model.session == null) "本机试用 · 登录后可选择迁入自己的云端题库。" else model.syncText.ifBlank { "上次同步：" + model.lastSync.takeIf { it > 0 }?.let(StudyDays::date) },
                 style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun TodayTile(model: StudyModel, due: List<Card>, unknown: Boolean, next: java.time.LocalDate?, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = model::openToday, modifier = modifier.testTag("open-today"), shape = shelfShape,
+        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 168.dp)) {
+            Canvas(Modifier.matchParentSize()) {
+                val step = 14.dp.toPx()
+                var x = step / 2
+                while (x < size.width) {
+                    var y = step / 2
+                    while (y < size.height) { drawCircle(colors.primary.copy(alpha = 0.18f), 0.8.dp.toPx(), Offset(x, y)); y += step }
+                    x += step
+                }
+            }
+            val artWidth = (maxWidth * 0.42f).coerceAtMost(230.dp)
+            Image(shelfArt(), null, Modifier.align(Alignment.CenterEnd).width(artWidth).aspectRatio(280f / 184))
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = artWidth, top = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("今日待复习", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(if (unknown) "—" else due.size.toString(), fontSize = 44.sp, lineHeight = 50.sp)
+                    Text(" 道错题", style = MaterialTheme.typography.labelLarge)
+                }
+                if (!unknown && due.isNotEmpty()) Text("其中逾期 " + due.count { it.plan.due!!.isBefore(model.today) } + " 题", style = MaterialTheme.typography.labelSmall)
+                else if (unknown || next != null) Text(if (unknown) "正在等候题库数据" else "下次 " + next, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.height(4.dp))
+                Surface(shape = RoundedCornerShape(9.dp), color = colors.primary, contentColor = colors.onPrimary) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("查看待复习", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(6.dp)); ShelfIcon(ShelfGlyph.ARROW, Modifier.size(15.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConceptTile(model: StudyModel, modifier: Modifier, wide: Boolean) {
+    Surface(onClick = model::openConcepts, modifier = modifier.testTag("open-concepts"), shape = shelfShape, color = apricot,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer, border = BorderStroke(1.dp, apricotLine)) {
+        val glyph = @Composable { Box(Modifier.size(34.dp).background(Color(0xFFF2D6BE), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { ShelfIcon(ShelfGlyph.CARDS) } }
+        val title = @Composable { Column {
+            Text("知识点复习", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("按科或全科抽背", style = MaterialTheme.typography.bodySmall)
+        } }
+        if (wide) Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+            glyph(); title(); ShelfIcon(ShelfGlyph.ARROW, Modifier.align(Alignment.End).size(17.dp))
+        } else Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            glyph(); title(); Spacer(Modifier.weight(1f)); ShelfIcon(ShelfGlyph.ARROW, Modifier.size(17.dp))
+        }
+    }
+}
+
+private val spines = listOf(Color(0xFF419080), Color(0xFFC48C60), Color(0xFF8191B5), Color(0xFF91A76F))
+private val subjectMarks = mapOf("math" to "Σ", "english" to "Aa", "cs-ds" to "DS", "cs-co" to "CO",
+    "cs-os" to "OS", "cs-net" to "CN", "politics" to "政", "cs" to "408")
+
+@Composable
+private fun SubjectTile(model: StudyModel, key: String, unknown: Boolean, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    Surface(modifier.testTag("subject:" + key).clip(shape).clickable(role = Role.Button,
+        onClickLabel = "打开" + Subjects.name(key) + "题本") { model.openBook(key, false) },
+        shape = shape, color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.matchParentSize()) { Spacer(Modifier.width(4.dp).fillMaxHeight().background(spines[subjectMarks.keys.indexOf(key).coerceAtLeast(0) % spines.size])) }
+            Column(Modifier.fillMaxWidth().padding(start = 9.dp, end = 4.dp, top = 5.dp)) {
+                Row(Modifier.heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(28.dp).background(colors.surfaceVariant, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+                        Text(subjectMarks[key].orEmpty(), style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    }
+                    Text(Subjects.name(key), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+                Row {
+                    for (focus in listOf(false, true)) {
+                        val count = model.cards.count { it.subject == key && it.plan.focus == focus && it.due(model.today) }
+                        TextButton({ model.openBook(key, focus) }, Modifier.weight(1f).testTag("book:" + key + ":" + focus),
+                            contentPadding = PaddingValues(0.dp)) { Text((if (focus) "重点 " else "普通 ") + if (unknown) "—" else count.toString(),
+                            style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+            }
         }
     }
 }

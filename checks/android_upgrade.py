@@ -89,9 +89,9 @@ if __name__ == "__main__":
                     adb("shell", "am", "force-stop", PACKAGE)
                     adb(*launch)
                 next_inspection = time.monotonic() + 30
-            elif ("今日复习" in last_screen and time.monotonic() >= next_inspection
+            elif (any(s in last_screen for s in ("今日复习", "复习工作台")) and time.monotonic() >= next_inspection
                   and not any("正在下载" in text for text in last_screen)):
-                settings = next((n for n in nodes if n.get("package") == PACKAGE and n.get("text") == "设置"), None)
+                settings = next((n for n in nodes if n.get("package") == PACKAGE and "设置" in (n.get("text"), n.get("content-desc"))), None)
                 if settings is not None:
                     tap(settings)
                     next_inspection = time.monotonic() + 30

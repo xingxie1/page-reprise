@@ -1,5 +1,8 @@
 package app.pagereprise
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -51,7 +54,7 @@ private data class NotebookPage(val focus: Boolean, val filter: BookFilter, val 
 
 @Composable
 internal fun Book(model: StudyModel, bookTurn: PageTurn) {
-    BoxWithConstraints(Modifier.fillMaxSize()) { BookPanes(model, bookTurn, wide = maxWidth >= 760.dp) }
+    BoxWithConstraints(Modifier.fillMaxSize()) { BookPanes(model, bookTurn, wide = maxWidth >= 700.dp) }
 }
 
 @Composable
@@ -65,16 +68,20 @@ private fun BookPanes(model: StudyModel, bookTurn: PageTurn, wide: Boolean) {
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight().testTag("book-pages")) {
             key(model.subject, page.focus) {
-                NotebookFace(model, page, bookTurn, { query = it }, { filter = it }) { card ->
+                NotebookFace(model, page, bookTurn, peek, { query = it }, { filter = it }) { card ->
                     if (wide) peek = card.id else model.detail(card)
                 }
             }
         }
         if (wide) {
-            VerticalDivider()
-            Box(Modifier.weight(1.15f)) {
-                page.book.firstOrNull { it.id == peek }?.let { Details(model, it, widePreview = true) }
-                    ?: Text("选一道题，在这里预览。", Modifier.padding(24.dp))
+            val colors = MaterialTheme.colorScheme
+            Surface(Modifier.weight(1.15f).fillMaxHeight().padding(start = 4.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                color = colors.surface, shape = shelfShape, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                Column {
+                    HorizontalDivider(thickness = 4.dp, color = colors.primary)
+                    page.book.firstOrNull { it.id == peek }?.let { Details(model, it, widePreview = true) }
+                        ?: Text("选一道题，在这里预览。", Modifier.padding(24.dp))
+                }
             }
         }
     }
@@ -82,7 +89,7 @@ private fun BookPanes(model: StudyModel, bookTurn: PageTurn, wide: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotebookFace(model: StudyModel, page: NotebookPage, bookTurn: PageTurn, onSearch: (String) -> Unit,
+private fun NotebookFace(model: StudyModel, page: NotebookPage, bookTurn: PageTurn, selected: String, onSearch: (String) -> Unit,
                          onFilter: (BookFilter) -> Unit, onCard: (Card) -> Unit) {
     val filterTurn = rememberPageTurn { onFilter(BookFilter.entries[it]) }
     val bookIndex = if (page.focus) 1 else 0
@@ -125,6 +132,10 @@ private fun NotebookFace(model: StudyModel, page: NotebookPage, bookTurn: PageTu
             Column(Modifier.fillMaxWidth().onNotebookSwipe(bookTurn, bookIndex, 1)
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Heading("错题本")
+                    SubjectPicker(model.subjects, model.subject, "book-subject", { model.openBook(it, page.focus) })
+                }
                 SlidingTabs(bookLabels, bookIndex, bookTurn, bookTurn.target, Modifier.fillMaxWidth().testTag("book-switcher"),
                     tag = { "choose-book:" + (it == 1) }, onSelect = { bookTurn.select(bookIndex, it) })
                 SlidingPage(bookTurn, Modifier.fillMaxWidth(), next = { if (nextBook != null) BookActions(model, nextBook) }) {
@@ -141,9 +152,9 @@ private fun NotebookFace(model: StudyModel, page: NotebookPage, bookTurn: PageTu
                 tag = { "filter:" + filterLabels[it] }, onSelect = { if (nextBook == null) filterTurn.select(page.filter.ordinal, it) })
             SlidingPage(listTurn, Modifier.fillMaxWidth().weight(1f).testTag("filter-pages"), next = { index ->
                 val nextPage = remember(page, index, nextBook) { nextBook ?: page.copy(filter = BookFilter.entries[index]) }
-                ResultList(nextPage.rows, rememberLazyListState(), {})
+                ResultList(nextPage.rows, rememberLazyListState(), "", {})
             }) {
-                ResultList(page.rows, list, onCard)
+                ResultList(page.rows, list, selected, onCard)
             }
         }
     }
@@ -165,15 +176,20 @@ private fun BookActions(model: StudyModel, page: NotebookPage) {
 }
 
 @Composable
-private fun ResultList(rows: List<Card>, list: LazyListState, onCard: (Card) -> Unit) {
+private fun ResultList(rows: List<Card>, list: LazyListState, selected: String, onCard: (Card) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().testTag("book-list"), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (rows.isEmpty()) item { Sheet { Heading("这里还没有题", "可以调整筛选，或录入第一道题。") } }
         items(rows, key = { it.id }) { card ->
-            Sheet(Modifier.fillMaxWidth().clickable { onCard(card) }) {
-                Text(card.label, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                Text(status(card), style = MaterialTheme.typography.bodySmall,
-                    color = if (card.conflict) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+            val colors = MaterialTheme.colorScheme
+            Surface(onClick = { onCard(card) }, modifier = Modifier.fillMaxWidth(), shape = shelfShape,
+                color = if (card.id == selected) colors.secondaryContainer else colors.surface,
+                border = BorderStroke(1.dp, if (card.id == selected) colors.primary else colors.outlineVariant)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    Text(card.label, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    Text(status(card), style = MaterialTheme.typography.bodySmall,
+                        color = if (card.conflict) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

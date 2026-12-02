@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.time.LocalDate
 
-enum class Page { HOME, TODAY, BOOK, REVIEW, DETAIL, EDITOR, SETTINGS, ISSUES, TRASH, CONCEPTS, CONCEPT_DETAIL, CONCEPT_REVIEW }
+enum class Page { HOME, TODAY, BOOK, REVIEW, DETAIL, EDITOR, SETTINGS, ISSUES, TRASH, CONCEPTS, CONCEPT_LIBRARY, CONCEPT_DETAIL, CONCEPT_REVIEW }
 data class Turn(val card: String, val round: String)
 data class ConceptDraw(val concept: String, val version: String, val id: String = newId(), val remembered: Boolean? = null)
 data class AnswerShare(val editorId: String, val serial: Int)
@@ -219,17 +219,31 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     fun settings() { page = Page.SETTINGS }
     fun issues() { page = Page.ISSUES }
     fun detail(card: Card) { subject = card.subject; focus = card.plan.focus; selected = card.id; page = Page.DETAIL }
-    fun openConcepts() { page = Page.CONCEPTS }
+    private val studyPage get() = if (conceptDraw == null) Page.CONCEPTS else Page.CONCEPT_REVIEW
+    private var detailFromLibrary = false
+    var conceptRevealed by mutableStateOf(false); private set
+
+    fun openConcepts() { page = studyPage }
+    fun openConceptLibrary() { page = Page.CONCEPT_LIBRARY }
+    fun revealConcept() { conceptRevealed = true }
     fun selectConceptSubject(key: String?) {
         require(key == null || key in selectable)
-        if (key != conceptSubject) conceptDraw = null
+        if (key == conceptSubject) return
         conceptSubject = key
+        conceptDraw = null
+        conceptRevealed = false
+        if (page == Page.CONCEPT_REVIEW) page = Page.CONCEPTS
     }
-    fun showConcept(item: Concept) { selectedConcept = item.id; page = Page.CONCEPT_DETAIL }
+    fun showConcept(item: Concept) {
+        detailFromLibrary = page == Page.CONCEPT_LIBRARY
+        selectedConcept = item.id
+        page = Page.CONCEPT_DETAIL
+    }
     fun drawConcept() {
         if (busy) return
         val item = Concepts.draw(concepts, conceptSubject, conceptDraw?.concept, today) ?: return
         message = null
+        conceptRevealed = false
         conceptDraw = ConceptDraw(item.id, item.version.id)
         page = Page.CONCEPT_REVIEW
     }
@@ -245,7 +259,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
                 remembered
             }
         }
-        conceptDraw = draw.copy(remembered = recorded)
+        if (conceptDraw?.id == draw.id) conceptDraw = draw.copy(remembered = recorded)
         updated()
     }
     fun resolveConcept(item: Concept, version: Event) = perform {
@@ -262,7 +276,8 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         page = when(page) {
             Page.REVIEW -> reviewOrigin
             Page.DETAIL, Page.TRASH -> Page.BOOK
-            Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> Page.CONCEPTS
+            Page.CONCEPT_LIBRARY -> studyPage
+            Page.CONCEPT_DETAIL -> if (detailFromLibrary) Page.CONCEPT_LIBRARY else studyPage
             Page.EDITOR -> editor.back
             else -> Page.HOME
         }
@@ -305,7 +320,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     }
 
     fun newEditor(key: String = "") {
-        editor = Editor(subject = key.takeIf { it in selectable }.orEmpty(), back = if (page == Page.BOOK) Page.BOOK else Page.HOME)
+        editor = Editor(subject = key.takeIf { it in selectable }.orEmpty(), back = if (page in listOf(Page.BOOK, Page.CONCEPTS, Page.CONCEPT_REVIEW)) page else Page.HOME)
         page = Page.EDITOR
     }
     fun editCard(card: Card) {
@@ -313,7 +328,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         page = Page.EDITOR
     }
     fun newConcept(key: String? = conceptSubject) {
-        editor = Editor(subject = key?.takeIf { it in selectable }.orEmpty(), back = Page.CONCEPTS, concept = true)
+        editor = Editor(subject = key?.takeIf { it in selectable }.orEmpty(), back = if (page == Page.CONCEPT_LIBRARY) page else studyPage, concept = true)
         page = Page.EDITOR
     }
     fun editConcept(item: Concept) {
@@ -324,7 +339,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     }
     fun draft(record: Draft) {
         editor = Editor(draft = record.draftId, subject = record.subject.takeIf { it in selectable }.orEmpty(),
-            body = Codec.json.fromJson(record.bodyJson, Body::class.java), concept = record.concept, back = if (record.concept) Page.CONCEPTS else Page.HOME)
+            body = Codec.json.fromJson(record.bodyJson, Body::class.java), concept = record.concept, back = if (!record.concept) Page.HOME else if (page == Page.CONCEPT_LIBRARY) page else studyPage)
         page = Page.EDITOR
     }
     fun resumeEditor(snapshot: String, account: String?) {
@@ -430,7 +445,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     fun shared(uris: List<InputFile>) {
         if (uris.isNotEmpty()) {
             val concept = when (page) {
-                Page.CONCEPTS, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> true
+                Page.CONCEPTS, Page.CONCEPT_LIBRARY, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW -> true
                 Page.EDITOR -> editor.concept
                 else -> false
             }
@@ -542,7 +557,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         MediaFiles.protect(owner, null)
         vault.write(auth)
         session = auth; ready = false; cards = emptyList(); discarded = emptyList(); drafts = emptyList(); pending = 0
-        concepts = emptyList(); conceptSubject = null; selectedConcept = ""; conceptDraw = null
+        concepts = emptyList(); conceptSubject = null; selectedConcept = ""; conceptDraw = null; conceptRevealed = false; detailFromLibrary = false
         hasReadingKey = runCatching { vault.readingKey(owner) != null }.getOrDefault(false)
         readingChoice = savedReadingChoice()
         conceptReadingChoice = prefs.getLong(conceptChoicePreference, 0L) != 0L

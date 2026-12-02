@@ -54,6 +54,7 @@ class DesktopNotebookTest {
 
     @Test fun knowledgeNotesUseTheirOwnDraftsImagesSubjectsAndReviewFeedback() {
         ui.onNodeWithTag("open-concepts").performClick()
+        ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:all").assertIsSelected()
         ui.onNodeWithTag("concept-scope:cs-os").performClick()
         ui.onNodeWithTag("new-concept").performClick()
@@ -71,10 +72,12 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("save-card").performScrollTo().performClick()
         ui.waitUntil(10000) { !model.busy && model.concepts.size == 1 }
         val note = model.concepts.single()
+        ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:math").performClick()
         ui.onNodeWithTag("concept-draw").assertIsNotEnabled()
+        ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:all").performClick()
-        ui.onNodeWithTag("concept-draw").performClick()
+        ui.waitUntil(10000) { model.page == Page.CONCEPT_REVIEW }
         ui.onNodeWithText("互斥和循环等待").assertDoesNotExist()
         ui.onNodeWithText("跳过，换一条").performClick()
         assertNull(model.concepts.single().lastReview)
@@ -91,7 +94,6 @@ class DesktopNotebookTest {
             ui.waitUntil(10000) { !model.busy && model.concepts.single().remembered == i + 1 }
             assertEquals(expectedWeight, model.concepts.single().baseWeight, 0.0)
         }
-        ui.onNodeWithText("‹ 返回").performClick()
         ui.onNodeWithTag("concept-" + note.id).performClick()
         ui.onNodeWithText("编辑知识点").performClick()
         ui.onNodeWithTag("concept-cue").performTextReplacement("死锁的必要条件")
@@ -282,7 +284,8 @@ class DesktopNotebookTest {
         paste(0x00FF00)
         ui.onNodeWithTag("save-card").assertIsNotEnabled()
         val draft = model.editor.draft
-        ui.onNodeWithText("数学", useUnmergedTree = true).performScrollTo().performClick()
+        ui.onNodeWithTag("editor-subject").performScrollTo().performClick()
+        ui.onNodeWithTag("editor-subject:math").performClick()
         paste(0xFF0000)
         assertEquals(draft, model.editor.draft)
         assertEquals(1, model.editor.body.pictures.size)

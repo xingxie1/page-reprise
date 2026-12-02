@@ -24,6 +24,9 @@ import java.io.File
 @Composable
 internal fun brandIcon() = painterResource(R.drawable.reprise_loop)
 
+@Composable
+internal fun shelfArt() = painterResource(R.drawable.shelf_study)
+
 internal fun Context.inputFile(uri: Uri) = InputFile {
     require(uri.scheme == "content") { "请选择系统分享或相册中的文件" }
     requireNotNull(contentResolver.openInputStream(uri))

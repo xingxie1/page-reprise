@@ -35,11 +35,17 @@ private fun dataDirectory() = File(requireNotNull(System.getenv("LOCALAPPDATA"))
 @Composable
 internal fun brandIcon() = painterResource("reprise-loop.png")
 
-private fun darkTitleBar(window: java.awt.Window) {
+@Composable
+internal fun shelfArt() = painterResource("shelf-study.png")
+
+private fun mintTitleBar(window: java.awt.Window) {
     // Older Windows builds can decline DWMWA_USE_IMMERSIVE_DARK_MODE (20).
     runCatching {
-        NativeLibrary.getInstance("dwmapi").getFunction("DwmSetWindowAttribute")
-            .invokeInt(arrayOf(Native.getWindowPointer(window), 20, IntByReference(1), Int.SIZE_BYTES))
+        val set = NativeLibrary.getInstance("dwmapi").getFunction("DwmSetWindowAttribute")
+        val handle = Native.getWindowPointer(window)
+        set.invokeInt(arrayOf(handle, 20, IntByReference(0), Int.SIZE_BYTES))
+        // DWMWA_CAPTION_COLOR takes a Windows COLORREF (BGR).
+        set.invokeInt(arrayOf(handle, 35, IntByReference(0xE7EFE1), Int.SIZE_BYTES))
     }
 }
 
@@ -97,20 +103,20 @@ private fun openDesktop(platform: StudyPlatform) {
                         key.type != KeyEventType.KeyDown -> false
                         key.key == Key.Escape && handlers.isNotEmpty() -> { handlers.last().invoke(); true }
                         key.key == Key.V && key.isCtrlPressed && !key.isAltPressed && !key.isShiftPressed &&
-                            model.viewedPhoto == null && model.page in listOf(Page.HOME, Page.BOOK, Page.EDITOR, Page.CONCEPTS, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW) -> pasteImages(model)
+                            model.viewedPhoto == null && model.page in listOf(Page.HOME, Page.BOOK, Page.EDITOR, Page.CONCEPTS, Page.CONCEPT_LIBRARY, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW) -> pasteImages(model)
                         else -> false
                     }
                 }) {
                 val host = remember(window, state) { DesktopHost(window, state, handlers) }
                 DisposableEffect(window) {
-                    window.background = java.awt.Color(graphiteColors.background.toArgb())
+                    window.background = java.awt.Color(mintColors.background.toArgb())
                     window.minimumSize = Dimension(480, 360)
                     val focus = object : WindowAdapter() {
-                        override fun windowOpened(e: WindowEvent) = darkTitleBar(e.window)
+                        override fun windowOpened(e: WindowEvent) = mintTitleBar(e.window)
                         override fun windowGainedFocus(e: WindowEvent) = model.foreground()
                         override fun windowLostFocus(e: WindowEvent) { model.updates?.background() }
                     }
-                    if (window.isDisplayable) darkTitleBar(window) else window.addWindowListener(focus)
+                    if (window.isDisplayable) mintTitleBar(window) else window.addWindowListener(focus)
                     window.addWindowFocusListener(focus)
                     val removeDrop = attachDrop(window.contentPane, model)
                     model.foreground()

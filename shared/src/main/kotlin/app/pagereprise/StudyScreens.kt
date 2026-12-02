@@ -38,9 +38,7 @@ internal fun EditorScreen(model: StudyModel) {
         AutomaticReadingSwitch(model, concept)
         if (editor.card == null || concept) Sheet(Modifier.fillMaxWidth()) {
             Text("放进哪一科？", fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                model.selectable.forEach { key -> FilterChip(editor.subject == key, { model.selectSubject(key) }, { Text(Subjects.name(key)) }) }
-            }
+            SubjectPicker(model.selectable, editor.subject, "editor-subject", model::selectSubject)
             if (editor.subject.isBlank()) Text("未选科目 · 只能暂存草稿", style = MaterialTheme.typography.bodySmall)
             else if (!concept) Text(Subjects.name(editor.subject) + " · 普通错题本", style = MaterialTheme.typography.bodySmall)
         }
