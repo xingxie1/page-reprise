@@ -79,17 +79,22 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
                     Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val subject = Subjects.name(item.subject)
-                        if (search == null) Surface(Modifier.size(30.dp, 40.dp).clearAndSetSemantics { },
+                        val mixedSubjects = model.conceptSubject == null
+                        if (search == null && mixedSubjects) Surface(Modifier.size(34.dp, 40.dp).clearAndSetSemantics { },
                             shape = RoundedCornerShape(3.dp), color = folioPaper, border = BorderStroke(1.dp, colors.outlineVariant)) {
-                            Box(contentAlignment = Alignment.Center) { Text(subject.take(1), fontFamily = conceptHeadingFont, color = colors.primary) }
+                            val label = if (item.subject.startsWith("cs-")) item.subject.substringAfter('-').uppercase() else subject
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = conceptHeadingFont, color = colors.primary)
+                            }
                         }
                         Column(Modifier.weight(1f)) {
                             Text(item.label, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                                 style = MaterialTheme.typography.bodyMedium)
                             val info = if (search != null) recallSummary(item) else item.body.source
-                            val detail = listOf(subject, info, if (item.conflict) "待核对" else "")
+                            val detail = listOf(if (mixedSubjects) subject else "", info, if (item.conflict) "待核对" else "")
                                 .filter(String::isNotBlank).distinct().joinToString(" · ")
-                            Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            if (detail.isNotEmpty()) Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
                 }
