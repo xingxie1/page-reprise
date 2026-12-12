@@ -41,11 +41,21 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         val book = model.page == Page.BOOK
         var expanded by rememberSaveable(book, model.owner) { mutableStateOf(false) }
         var focusMode by rememberSaveable(book, model.owner) { mutableStateOf(false) }
-        var leave by remember { mutableStateOf(false) }
+        val editing = model.page == Page.EDITOR
+        var leave by remember(editing, model.editor.draft) { mutableStateOf<(() -> Unit)?>(null) }
+        val guardEditor: (() -> Unit) -> Unit = { destination ->
+            if (!model.busy) {
+                if (editing && (model.editor.card != null || model.editor.body != Body())) leave = destination
+                else {
+                    if (editing) model.back()
+                    destination()
+                }
+            }
+        }
         val navigateBack: () -> Unit = {
             if (book && focusMode) focusMode = false
             else if (book && expanded) expanded = false
-            else if (!model.busy && model.page == Page.EDITOR && model.editor.body != Body()) leave = true else model.back()
+            else if (editing) guardEditor {} else model.back()
         }
         PlatformBackHandler(model.page != Page.HOME && model.viewedPhoto == null) { navigateBack() }
         LaunchedEffect(model.message) {
@@ -59,7 +69,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
             }) { padding ->
                 BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()) {
                     val root = model.page in listOf(Page.HOME, Page.BOOK, Page.CONCEPTS, Page.CONCEPT_REVIEW)
-                    val rail = root && maxWidth >= 840.dp
+                    val rail = (root || editing) && maxWidth >= 840.dp
                     val wideBook = book && maxWidth >= 700.dp
                     val bookIndexWidth = (maxWidth * .26f).coerceIn(246.dp, 300.dp)
                     val compact = maxWidth < 1060.dp
@@ -71,9 +81,10 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                             if (width > 0.dp) Box(Modifier.width(width).clipToBounds()) {
                                 ShelfRail(model, compact, Modifier.requiredWidth(railWidth))
                             }
-                        } else if (rail) ShelfRail(model, compact, Modifier.width(railWidth))
+                        } else if (rail) ShelfRail(model, compact, Modifier.width(railWidth), guardEditor)
                         Column(Modifier.weight(1f)) {
-                            if (!study && !conceptLibrary && !book) {
+                            if (editing) EditorToolbar(model, navigateBack)
+                            else if (!study && !conceptLibrary && !book) {
                                 Row(Modifier.fillMaxWidth().height(if (rail) 72.dp else 58.dp)
                                     .padding(horizontal = if (rail) 28.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (model.page != Page.HOME) TextButton(onClick = navigateBack, enabled = !model.busy) { Text("‹ 返回") }
@@ -84,7 +95,6 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                         ShelfIcon(ShelfGlyph.SETTINGS)
                                     }
                                     if (root) RecordButton(model) else Text(when (model.page) {
-                                        Page.EDITOR -> if (model.editor.concept) "录入知识点" else "录题工作台"
                                         Page.SETTINGS -> "账号与数据"
                                         Page.ISSUES -> "待核对"
                                         Page.CONCEPT_DETAIL -> "知识点详情"
@@ -108,7 +118,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                         wideBook && focusMode, { focusMode = !focusMode })
                                     Page.REVIEW -> Review(model)
                                     Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY ->
-                                        ConceptWorkspace(model, conceptLibrary, conceptState)
+                                        ConceptWorkspace(model, conceptLibrary, conceptState, rail)
                                     Page.CONCEPT_DETAIL -> ConceptDetail(model)
                                     Page.CONCEPT_TRASH -> ConceptTrash(model)
                                     Page.DETAIL -> {
@@ -132,10 +142,20 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         UpdateHost(model)
         if (model.updates?.installing == true) AlertDialog(onDismissRequest = {}, title = { Text("正在安装更新") },
             text = { Text("请等待系统完成安装。") }, confirmButton = {})
-        if (leave) AlertDialog(onDismissRequest = { leave = false }, title = { Text("离开当前编辑？") },
-            text = { Text(if (model.editor.card == null) "可以暂存为本机草稿，之后再选科、补图。" else "可以保存改动后离开。") },
-            confirmButton = { TextButton(onClick = { leave = false; if (model.editor.card == null) model.saveDraft() else model.saveCard() }) { Text(if (model.editor.card == null) "暂存离开" else "保存离开") } },
-            dismissButton = { TextButton(onClick = { leave = false; model.back() }) { Text("放弃改动") } })
+        leave?.let { destination ->
+            val draft = model.editor.card == null
+            AlertDialog(onDismissRequest = { leave = null }, title = { Text("离开当前编辑？") },
+                text = { Text(if (draft) "可以暂存为本机草稿，之后再选科、补图。" else "可以保存改动后离开。") },
+                confirmButton = { TextButton(enabled = !model.busy, onClick = {
+                    leave = null
+                    if (draft) model.saveDraft(destination) else model.saveCard(destination)
+                }) { Text(if (draft) "暂存离开" else "保存离开") } },
+                dismissButton = { TextButton(enabled = !model.busy, onClick = {
+                    leave = null
+                    model.back()
+                    destination()
+                }) { Text("放弃改动") } })
+        }
         platformDialogs()
     }
 }

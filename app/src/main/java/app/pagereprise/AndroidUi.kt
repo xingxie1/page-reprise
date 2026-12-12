@@ -76,7 +76,7 @@ internal fun rememberBackupImporter(receive: (InputFile) -> Unit): () -> Unit {
 }
 
 @Composable internal fun PlatformBackHandler(enabled: Boolean, back: () -> Unit) = BackHandler(enabled, back)
-@Composable internal fun CaptureTools(model: StudyModel) = Unit
+@Composable internal fun CaptureTools(model: StudyModel, answers: Boolean) = Unit
 @Composable internal fun Modifier.mousePhotoGestures(scale: () -> Float, change: (Float, Offset) -> Unit) = this
 
 internal fun decodePhoto(file: File, limit: Int): androidx.compose.ui.graphics.ImageBitmap? {

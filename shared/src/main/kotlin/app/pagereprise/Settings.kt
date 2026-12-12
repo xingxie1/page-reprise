@@ -110,11 +110,17 @@ internal fun ReadingKeySettings(model: StudyModel) {
 internal fun AutomaticReadingSwitch(model: StudyModel, concept: Boolean = false) {
     var needsKey by remember(model.owner) { mutableStateOf(false) }
     val enabled = model.automaticReadingFor(concept)
-    val label = when { concept -> "导入知识点图片时转为文字"; model.page == Page.SETTINGS -> "导入错题图片时转为文字"; else -> "导入图片时转为文字" }
-    ShelfSwitch(label, if (enabled) "新图会发给 DeepSeek，按你的 Key 计费。" else "只保存原图，支持按张识别。", enabled,
-        if (concept) "auto-transcribe-concept" else "auto-transcribe") {
-        if (it && !model.hasReadingKey) needsKey = true else model.setAutomaticReading(it, concept)
+    val tag = if (concept) "auto-transcribe-concept" else "auto-transcribe"
+    val change: (Boolean) -> Unit = {
+        if (it && !model.hasReadingKey) needsKey = true
+        else {
+            model.setAutomaticReading(it, concept)
+            if (it && model.page == Page.EDITOR) model.message = "新图会发给 DeepSeek，按你的 Key 计费。"
+        }
     }
+    if (model.page == Page.EDITOR) EditorReadingSwitch(enabled, tag, change)
+    else ShelfSwitch(if (concept) "导入知识点图片时转为文字" else "导入错题图片时转为文字",
+        if (enabled) "新图会发给 DeepSeek，按你的 Key 计费。" else "只保存原图，支持按张识别。", enabled, tag, change)
     if (needsKey) ReadingKeyDialog(model, action = "保存并启用", saved = { model.setAutomaticReading(true, concept) }) { needsKey = false }
 }
 

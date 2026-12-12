@@ -106,7 +106,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                             }
                         } else IconButton(model::back, Modifier.semantics { contentDescription = "返回" }) { ShelfIcon(ShelfGlyph.BACK) }
                         SubjectPicker(model.subjects, model.subject, "book-subject", { model.openBook(it, page.focus) },
-                            heading = true, small = !full, modifier = if (wide) Modifier else Modifier.weight(1f, fill = false))
+                            small = !full, modifier = if (wide) Modifier else Modifier.weight(1f, fill = false))
                         SlidingTabs(listOf("普通本", "重点本"), bookIndex, bookTurn, bookTurn.target, Modifier.testTag("book-switcher"),
                             tag = { "choose-book:" + (it == 1) }, onSelect = { bookTurn.select(bookIndex, it) })
                         if (wide) Spacer(Modifier.weight(1f))

@@ -40,7 +40,7 @@ internal fun rememberConceptPageState(model: StudyModel): ConceptPageState = key
 }
 
 @Composable
-internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean, state: ConceptPageState) {
+internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean, state: ConceptPageState, rail: Boolean) {
     val subject = model.conceptSubject
     val rows = remember(model.concepts, subject) { model.concepts.filter { subject == null || it.subject == subject } }
     val eligible = rows.any { !it.conflict }
@@ -54,7 +54,7 @@ internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean, state: Co
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
         Column(Modifier.fillMaxSize()) {
-            ConceptToolbar(model, wide, libraryOnly, item, onRules = { rules = true })
+            ConceptToolbar(model, wide, libraryOnly, rail, item, onRules = { rules = true })
             HorizontalDivider(color = colors.outlineVariant)
             if (libraryOnly) ConceptLibrary(model, rows, state)
             else Row(Modifier.fillMaxSize()) {
@@ -94,29 +94,33 @@ internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean, state: Co
 private enum class RecallMenu { CLOSED, ACTIONS, SUBJECTS }
 
 @Composable
-private fun ConceptToolbar(model: StudyModel, wide: Boolean, libraryOnly: Boolean, current: Concept?, onRules: () -> Unit) {
+private fun ConceptToolbar(model: StudyModel, wide: Boolean, libraryOnly: Boolean, rail: Boolean, current: Concept?, onRules: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val scope = model.conceptSubject
     val scopeLabel = scope?.let(Subjects::name) ?: "全部科目"
     val choose: (String) -> Unit = { model.selectConceptSubject(it.ifEmpty { null }) }
     var menu by remember { mutableStateOf(RecallMenu.CLOSED) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (wide || libraryOnly) TextButton(model::back, enabled = !model.busy) { Text("‹ 返回") }
-        else IconButton(model::back, Modifier.size(48.dp).semantics { contentDescription = "返回" }, enabled = !model.busy) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 68.dp else 58.dp)
+        .padding(horizontal = if (rail) 24.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 4.dp)) {
+        if (libraryOnly) TextButton(model::back, enabled = !model.busy) { Text("‹ 返回") }
+        else if (!rail) IconButton(model::back, Modifier.size(48.dp).semantics { contentDescription = "返回" }, enabled = !model.busy) {
             ShelfIcon(ShelfGlyph.BACK)
         }
-        val title = when {
-            libraryOnly -> "知识点库"
-            wide -> "知识点抽背"
-            else -> (current?.subject ?: scope)?.let(Subjects::name) ?: "知识点抽背"
+        Text(if (libraryOnly) "知识点库" else "知识点复习", fontWeight = FontWeight.Bold,
+            fontSize = if (wide) 20.sp else 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!libraryOnly) {
+            VerticalDivider(Modifier.padding(horizontal = 5.dp).height(21.dp), color = colors.outlineVariant)
+            SubjectPicker(model.selectable, scope, "concept-scope", choose, allSubjects = true,
+                modifier = Modifier.weight(1f), small = !wide)
+        } else Spacer(Modifier.weight(1f))
+        if (wide && !libraryOnly) TextButton(model::openConceptLibrary, Modifier.testTag("open-library")) {
+            ShelfIcon(ShelfGlyph.BOOK, Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("知识点库")
         }
-        Text(title, style = if (wide || libraryOnly) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (wide || libraryOnly) colors.onSurface else colors.onSurfaceVariant)
-        if (wide && !libraryOnly) SubjectPicker(model.selectable, scope, "concept-scope", choose, allSubjects = true)
-        Spacer(Modifier.weight(1f))
-        if (wide && !libraryOnly) TextButton(model::openConceptLibrary, Modifier.testTag("open-library")) { Text("知识点库") }
-        if (wide || libraryOnly) Button({ model.newConcept() }, Modifier.testTag("new-concept"), enabled = !model.busy) {
+        if (wide || libraryOnly) Button({ model.newConcept() }, Modifier.testTag("new-concept"), enabled = !model.busy,
+            shape = shelfShape, contentPadding = PaddingValues(horizontal = 14.dp)) {
             ShelfIcon(ShelfGlyph.ADD, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("添加知识点")
@@ -125,9 +129,9 @@ private fun ConceptToolbar(model: StudyModel, wide: Boolean, libraryOnly: Boolea
             if (wide) IconButton(onRules, Modifier.semantics { contentDescription = "抽取规则" }) { ShelfIcon(ShelfGlyph.MORE) }
             else Box {
                 IconButton({ menu = RecallMenu.ACTIONS }, Modifier.size(48.dp).testTag("concept-more")
-                    .semantics { contentDescription = "更多抽背操作" }) { ShelfIcon(ShelfGlyph.MORE) }
+                    .semantics { contentDescription = "更多复习操作" }) { ShelfIcon(ShelfGlyph.MORE) }
                 DropdownMenu(menu == RecallMenu.ACTIONS, { menu = RecallMenu.CLOSED }, shape = shelfShape, containerColor = colors.surface) {
-                    DropdownMenuItem(text = { Text("抽背范围 · " + scopeLabel) }, modifier = Modifier.testTag("concept-scope"),
+                    DropdownMenuItem(text = { Text("复习范围 · " + scopeLabel) },
                         onClick = { menu = RecallMenu.SUBJECTS })
                     if (current != null && model.conceptDraw?.remembered == null && !current.conflict)
                         DropdownMenuItem(text = { Text("跳过这条") }, enabled = !model.busy,
@@ -163,8 +167,8 @@ private fun ConceptReview(model: StudyModel, draw: ConceptDraw, item: Concept, w
                 verticalArrangement = Arrangement.spacedBy(18.dp, if (center) Alignment.CenterVertically else Alignment.Top)) {
                 val subject = Subjects.name(item.subject)
                 val source = item.body.source.takeIf { it.isNotBlank() && it != subject }
-                val subtitle = if (wide) listOfNotNull(subject, source).joinToString("　/　") else source
-                if (subtitle != null) Row(verticalAlignment = Alignment.CenterVertically,
+                val subtitle = listOfNotNull(subject, source).joinToString("　/　")
+                Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     HorizontalDivider(Modifier.width(20.dp), color = colors.primary)
                     Text(subtitle, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium,

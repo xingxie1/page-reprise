@@ -562,14 +562,15 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
             imported(answer, listOf(images[position]), ticket)
         }
     }
-    fun saveDraft() = perform {
+    fun saveDraft(afterSave: () -> Unit = {}) = perform {
         require(editor.card == null)
         readingJobs.values.toList().joinAll()
         val current = editor
         store.dao.saveDraft(Draft(owner, current.draft, current.subject, Codec.json.toJson(current.body), System.currentTimeMillis(), current.concept))
         reload(); page = current.back; message = "已保存在本机草稿，不参加排期"
+        afterSave()
     }
-    fun saveCard() = perform {
+    fun saveCard(afterSave: () -> Unit = {}) = perform {
         readingJobs.values.toList().joinAll()
         val current = editor
         require(if (current.card == null) current.subject in selectable else current.subject in Subjects.all) { "请先选择科目" }
@@ -605,6 +606,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         }
         if (readingErrors.isNotEmpty()) message = if (current.concept) "原图已保存，可在「编辑知识点」中重新识别文字" else "原图已保存，可在「编辑题目」中重新识别文字"
         updated(); page = current.back
+        afterSave()
     }
 
     fun move(card: Card, target: String) = perform {

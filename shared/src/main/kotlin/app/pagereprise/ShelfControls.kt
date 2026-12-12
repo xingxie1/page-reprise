@@ -35,6 +35,7 @@ internal enum class ShelfGlyph(val path: String) {
     EXPAND("M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6"),
     SHRINK("M3 9h6V3 M15 3v6h6 M3 15h6v6 M15 21v-6h6"),
     SEARCH("M17 10a7 7 0 1 1 -14 0 7 7 0 1 1 14 0 M15 15l6 6"),
+    IMAGE_ADD("M13 3H5a2 2 0 0 0 -2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2 -2v-8 M3 18l6 -6 4 4 3 -3 5 5 M16 5h6 M19 2v6 M10 8a1.5 1.5 0 1 1 -3 0 1.5 1.5 0 1 1 3 0"),
     ADD("M12 5v14 M5 12h14"), ARROW("M4 12h15m-6 -6l6 6 -6 6")
 }
 
@@ -50,19 +51,19 @@ internal fun ShelfIcon(icon: ShelfGlyph, modifier: Modifier = Modifier.size(20.d
 
 @Composable
 internal fun SubjectPicker(keys: List<String>, current: String?, tag: String, onSelect: (String) -> Unit,
-                          allSubjects: Boolean = false, modifier: Modifier = Modifier, heading: Boolean = false, small: Boolean = false) {
+                          allSubjects: Boolean = false, modifier: Modifier = Modifier, small: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
     val label = current?.takeIf { it.isNotEmpty() }?.let(Subjects::name) ?: if (allSubjects) "全部科目" else "选择科目"
     Box(modifier) {
         Surface(onClick = { expanded = true }, modifier = Modifier.testTag(tag).heightIn(min = 48.dp)
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" }, shape = shelfShape,
-            color = if (heading) Color.Transparent else colors.surface, contentColor = colors.primary,
-            border = if (heading) null else BorderStroke(1.dp, if (expanded) colors.primary else colors.outline)) {
-            Row(Modifier.padding(horizontal = if (small) 3.dp else 10.dp), verticalAlignment = Alignment.CenterVertically,
+            color = Color.Transparent, contentColor = if (expanded) colors.primary else colors.onSurface) {
+            Row(Modifier.padding(horizontal = if (small) 3.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (small) 2.dp else 8.dp)) {
                 Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    style = if (small) MaterialTheme.typography.titleMedium else if (heading) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    style = if (small) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
                 ShelfIcon(if (expanded) ShelfGlyph.UP else ShelfGlyph.DOWN, Modifier.size(16.dp))
             }
         }

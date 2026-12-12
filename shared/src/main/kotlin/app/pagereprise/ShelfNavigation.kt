@@ -30,20 +30,24 @@ internal fun Brand() {
 }
 
 @Composable
-private fun ShelfTabButton(model: StudyModel, tab: ShelfTab, modifier: Modifier, compact: Boolean, bottom: Boolean = false) {
+private fun ShelfTabButton(model: StudyModel, tab: ShelfTab, modifier: Modifier, compact: Boolean, bottom: Boolean = false,
+                           navigate: (() -> Unit) -> Unit = { it() }) {
     val colors = MaterialTheme.colorScheme
     val active = when (tab) {
         ShelfTab.HOME -> model.page == Page.HOME
-        ShelfTab.BOOK -> model.page == Page.BOOK
-        ShelfTab.STUDY -> model.page in listOf(Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY)
+        ShelfTab.BOOK -> model.page == Page.BOOK || (model.page == Page.EDITOR && !model.editor.concept)
+        ShelfTab.STUDY -> model.page in listOf(Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY) ||
+            (model.page == Page.EDITOR && model.editor.concept)
     }
     val tint = if (active) colors.primary else colors.onSurface
     val click = modifier.clip(shelfShape).background(if (active && !bottom) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
         .testTag("nav-" + tab.name).clickable(enabled = !model.busy, role = Role.Tab) {
-            when (tab) {
-                ShelfTab.HOME -> model.home()
-                ShelfTab.BOOK -> model.openBook(model.subject, model.focus)
-                ShelfTab.STUDY -> model.openConcepts()
+            navigate {
+                when (tab) {
+                    ShelfTab.HOME -> model.home()
+                    ShelfTab.BOOK -> model.openBook(model.subject, model.focus)
+                    ShelfTab.STUDY -> model.openConcepts()
+                }
             }
         }.semantics { selected = active }
     val label: @Composable () -> Unit = {
@@ -58,7 +62,7 @@ private fun ShelfTabButton(model: StudyModel, tab: ShelfTab, modifier: Modifier,
 }
 
 @Composable
-internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier) {
+internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier, navigate: (() -> Unit) -> Unit = { it() }) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxHeight().background(colors.surfaceVariant).testTag("main-rail")
         .padding(horizontal = if (compact) 9.dp else 15.dp, vertical = 16.dp),
@@ -68,12 +72,12 @@ internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier) 
             if (compact) Image(brandIcon(), "循页", Modifier.size(35.dp)) else Brand()
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            ShelfTab.entries.forEach { ShelfTabButton(model, it, Modifier.fillMaxWidth(), compact) }
+            ShelfTab.entries.forEach { ShelfTabButton(model, it, Modifier.fillMaxWidth(), compact, navigate = navigate) }
             if (!compact && model.recentBooks.isNotEmpty()) {
                 Text("最近打开", Modifier.padding(start = 14.dp, top = 26.dp, bottom = 6.dp),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 model.recentBooks.forEach { (key, focus) ->
-                    TextButton({ model.openBook(key, focus) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+                    TextButton({ navigate { model.openBook(key, focus) } }, Modifier.fillMaxWidth(), enabled = !model.busy) {
                         ShelfIcon(ShelfGlyph.BOOK, Modifier.size(17.dp))
                         Spacer(Modifier.width(9.dp))
                         Text(app.pagereprise.core.Subjects.name(key), Modifier.weight(1f), color = colors.onSurface)
@@ -88,7 +92,7 @@ internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier) 
             model.lastSync == 0L -> "等待同步"
             else -> "最近同步 " + app.pagereprise.core.StudyDays.date(model.lastSync)
         }, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        TextButton(model::settings, enabled = !model.busy, modifier = Modifier.fillMaxWidth().semantics {
+        TextButton({ navigate(model::settings) }, enabled = !model.busy, modifier = Modifier.fillMaxWidth().semantics {
             if (compact) contentDescription = "设置"
         }) {
             ShelfIcon(ShelfGlyph.SETTINGS)

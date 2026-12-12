@@ -76,30 +76,35 @@ class AlbumImportTest {
             val stem = Intent().apply {
                 clipData = ClipData.newUri(resolver, "题干", first).apply { addItem(ClipData.Item(second)) }
             }
-            select("＋ 添加题干图", stem) { model.editor.body.pictures.size == 2 && !model.busy }
+            val question = ui.onNodeWithText("添加题干图").getUnclippedBoundsInRoot()
+            val answer = ui.onNodeWithText("添加答案图").getUnclippedBoundsInRoot()
+            if (narrow) assertTrue(question.bottom < answer.top) else assertTrue(question.right < answer.left)
+            val save = ui.onNodeWithTag("save-card").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            select("添加题干图", stem) { model.editor.body.pictures.size == 2 && !model.busy }
             val pictures = model.editor.body.pictures
             assertNotEquals(pictures[0], pictures[1])
-            select("＋ 添加答案图", Intent().setData(second)) { model.editor.body.answers.size == 1 && !model.busy }
+            select("添加答案图", Intent().setData(second)) { model.editor.body.answers.size == 1 && !model.busy }
             assertEquals(listOf(pictures[1]), model.editor.body.answers)
-            select("＋ 添加答案图", null) { !model.busy }
+            select("继续添加", null) { !model.busy }
+            assertEquals(save, ui.onNodeWithTag("save-card").assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
             assertEquals(pictures, model.editor.body.pictures)
             assertEquals(1, model.editor.body.answers.size)
             ui.runOnIdle { model.home() }
             ui.onNodeWithTag("open-concepts").performClick()
-            studyMenu()
+            ui.onNodeWithText("知识点复习").assertIsDisplayed()
             ui.onNodeWithTag("concept-scope").performClick()
             ui.onNodeWithTag("concept-scope:all").assertIsSelected()
             ui.onNodeWithTag("concept-scope:cs-net").performClick()
             studyMenu()
             ui.onNodeWithTag("new-concept").performClick()
             ui.onNodeWithTag("auto-transcribe-concept").assertIsOff()
-            select("＋ 添加知识点图片", stem) { model.editor.body.pictures.size == 2 && !model.busy }
+            select("添加知识点图片", stem) { model.editor.body.pictures.size == 2 && !model.busy }
             assertEquals(pictures, model.editor.body.pictures)
             assertTrue(model.editor.body.answers.isEmpty())
             ui.onNodeWithTag("concept-cue").performScrollTo().performTextInput("滑动窗口的用途")
             val id = model.editor.draft
             val cardsBefore = model.cards
-            ui.onNodeWithTag("save-card").performScrollTo().performClick()
+            ui.onNodeWithTag("save-card").assertIsDisplayed().performClick()
             ui.waitUntil(10000) { !model.busy && model.concepts.any { it.id == id } }
             ui.waitUntil(10000) { model.conceptDraw != null && model.page == Page.CONCEPT_REVIEW }
             val picked = model.concepts.first { it.id == model.conceptDraw?.concept }
@@ -134,11 +139,9 @@ class AlbumImportTest {
                 ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
                 assertEquals(expectedWeight, model.concepts.single { it.id == picked.id }.baseWeight, 0.0)
             }
-            studyMenu()
             ui.onNodeWithTag("concept-scope").performClick()
             ui.onNodeWithTag("concept-scope:cs-net").assertIsSelected()
             ui.onNodeWithTag("concept-scope:all").performClick()
-            studyMenu()
             ui.onNodeWithTag("concept-scope").assertTextContains("全部科目", substring = true)
             assertEquals(cardsBefore, model.cards)
         } finally { images.forEach { resolver.delete(it, null, null) } }

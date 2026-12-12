@@ -172,7 +172,7 @@ private fun TodayPanel(model: StudyModel, wide: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button({ if (due.isEmpty()) model.openConcepts() else model.startToday() }, enabled = !unknown && !model.busy,
                         shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.testTag("start-today")) {
-                        Text(if (due.isEmpty()) "抽背知识点" else "开始复习")
+                        Text(if (due.isEmpty()) "复习知识点" else "开始复习")
                         Spacer(Modifier.width(6.dp)); ShelfIcon(ShelfGlyph.ARROW, Modifier.size(16.dp))
                     }
                     TextButton(model::openToday) { Text("查看清单", color = colors.onPrimaryContainer) }
@@ -192,7 +192,7 @@ private fun RecallPanel(model: StudyModel, wide: Boolean) {
             Image(recallArt(), null, Modifier.align(if (wide) Alignment.TopEnd else Alignment.CenterEnd)
                 .padding(end = if (wide) 0.dp else 26.dp).fillMaxWidth(if (wide) .4f else .28f).height(if (wide) 80.dp else 52.dp))
             Column {
-                Text("知识点抽背", fontSize = if (wide) 19.sp else 16.sp, fontWeight = FontWeight.Bold)
+                Text("知识点复习", fontSize = if (wide) 19.sp else 16.sp, fontWeight = FontWeight.Bold)
                 Text((model.conceptSubject?.let(Subjects::name) ?: "全部科目") + " · " +
                     model.concepts.count { model.conceptSubject == null || it.subject == model.conceptSubject } + " 条",
                     Modifier.padding(top = 5.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

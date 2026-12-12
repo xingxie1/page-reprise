@@ -192,7 +192,7 @@ class NotebookTest {
         screen.onNodeWithTag("save-card").assertIsNotEnabled()
         screen.onNodeWithTag("editor-subject").performScrollTo().performClick()
         screen.onNodeWithTag("editor-subject:math").performClick()
-        screen.onNodeWithTag("save-card").performScrollTo().performClick()
+        screen.onNodeWithTag("save-card").assertIsDisplayed().performClick()
         screen.waitUntil(10000) { model.cards.any { it.body.title == title } }
         screen.activityRule.scenario.recreate()
         screen.onNodeWithTag("book:math:false").performClick()
@@ -326,7 +326,7 @@ class NotebookTest {
             assertEquals(1, tasks.count { it.taskInfo.baseActivity?.className == MainActivity::class.java.name })
             screen.onNodeWithText("移到题干").performScrollTo().assertIsEnabled().performClick()
             screen.waitUntil(10000) { model.editor.body.pictures.size == 2 && model.editor.body.answers.isEmpty() }
-            screen.onNodeWithText("仅存为本机草稿").performScrollTo().performClick()
+            screen.onNodeWithText("暂存草稿").assertIsDisplayed().performClick()
             screen.waitUntil(10000) { model.drafts.any { it.draftId == draftId } }
             assertEquals(previous, model.cards.size)
             assertTrue(model.media.file(hash).length() > 0)

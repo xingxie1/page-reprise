@@ -51,20 +51,17 @@ internal fun transferImages(data: Transferable): List<InputFile> {
     })
 }
 
-internal fun pasteImages(model: StudyModel, explicit: Boolean = false): Boolean {
+internal fun pasteImages(model: StudyModel, answers: Boolean? = null): Boolean {
     val files = runCatching { Toolkit.getDefaultToolkit().systemClipboard.getContents(null)?.let(::transferImages).orEmpty() }
-        .getOrElse { if (explicit) model.message = "暂时无法读取剪贴板，请再试一次"; return false }
-    if (files.isEmpty()) { if (explicit) model.message = "剪贴板中没有图片"; return false }
-    model.shared(files)
+        .getOrElse { if (answers != null) model.message = "暂时无法读取剪贴板，请再试一次"; return false }
+    if (files.isEmpty()) { if (answers != null) model.message = "剪贴板中没有图片"; return false }
+    if (answers == null) model.shared(files) else model.importImages(files, answers)
     return true
 }
 
 @Composable
-internal fun CaptureTools(model: StudyModel) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = { pasteImages(model, true) }, enabled = !model.busy) { Text("粘贴截图  Ctrl+V") }
-        Text("也可拖入图片", style = MaterialTheme.typography.bodySmall)
-    }
+internal fun CaptureTools(model: StudyModel, answers: Boolean) {
+    TextButton(onClick = { pasteImages(model, answers) }, enabled = !model.busy) { Text("粘贴") }
 }
 
 internal fun imageFileChooser(): JFileChooser {

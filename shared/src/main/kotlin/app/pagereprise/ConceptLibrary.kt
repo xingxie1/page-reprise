@@ -34,8 +34,8 @@ internal fun ConceptLibrary(model: StudyModel, rows: List<Concept>, state: Conce
         Column(Modifier.widthIn(max = 880.dp).fillMaxSize().padding(horizontal = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SubjectPicker(model.selectable, model.conceptSubject, "concept-scope",
-                    { model.selectConceptSubject(it.ifEmpty { null }) }, allSubjects = true)
-                Spacer(Modifier.weight(1f))
+                    { model.selectConceptSubject(it.ifEmpty { null }) }, allSubjects = true,
+                    modifier = Modifier.weight(1f))
                 TextButton(model::openConceptTrash, Modifier.testTag("open-concept-trash"), enabled = !model.busy) { Text("回收站") }
             }
             OutlinedTextField(query, { query = it; state.library.requestScrollToItem(0) }, Modifier.fillMaxWidth().testTag("concept-search"), singleLine = true,
@@ -123,7 +123,7 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
 
 @Composable
 private fun ConceptDeleteConfirm(model: StudyModel, item: Concept, close: () -> Unit) {
-    Confirm("删除这条知识点？", "「" + item.label.take(80) + "」将移入知识点回收站并退出抽背。7 天内可恢复原图、文字和复习记录。",
+    Confirm("删除这条知识点？", "「" + item.label.take(80) + "」将移入知识点回收站并暂停复习。7 天内可恢复原图、文字和复习记录。",
         "移入回收站", close) { close(); model.deleteConcept(item) }
 }
 

@@ -107,6 +107,8 @@ class DesktopNotebookTest {
 
     @Test fun knowledgeNotesUseTheirOwnDraftsImagesSubjectsAndReviewFeedback() {
         ui.onNodeWithTag("open-concepts").performClick()
+        ui.onNodeWithText("知识点复习").assertIsDisplayed()
+        ui.onNodeWithTag("concept-scope").assertTextContains("全部科目")
         ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:all").assertIsSelected()
         ui.onNodeWithTag("concept-scope:cs-os").performClick()
@@ -119,10 +121,10 @@ class DesktopNotebookTest {
         assertTrue(model.editor.body.answers.isEmpty())
         ui.onNodeWithTag("concept-cue").performScrollTo().performTextInput("死锁的条件")
         ui.runOnIdle { model.correctReading(ReadingPage(false, photos.first()), "互斥和循环等待") }
-        ui.onNodeWithText("仅存为本机草稿").performScrollTo().performClick()
+        ui.onNodeWithText("暂存草稿").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { !model.busy && model.page == Page.CONCEPTS }
         ui.onNodeWithText("继续录入 · 死锁的条件").performScrollTo().performClick()
-        ui.onNodeWithTag("save-card").performScrollTo().performClick()
+        ui.onNodeWithTag("save-card").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { !model.busy && model.concepts.size == 1 }
         val note = model.concepts.single()
         ui.onNodeWithTag("concept-scope").performClick()
@@ -176,7 +178,7 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("concept-" + note.id).performClick()
         ui.onNodeWithText("编辑知识点").performClick()
         ui.onNodeWithTag("concept-cue").performTextReplacement("死锁的必要条件")
-        ui.onNodeWithTag("save-card").performScrollTo().performClick()
+        ui.onNodeWithTag("save-card").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { !model.busy && model.concepts.single().cue == "死锁的必要条件" }
         assertEquals(5, model.concepts.single().remembered)
         assertTrue(model.cards.isEmpty())
@@ -420,6 +422,28 @@ class DesktopNotebookTest {
         ui.onNodeWithText("今天没有到期题目").assertIsDisplayed()
     }
 
+    @Test fun editorKeepsActionsVisibleAndProtectsNotesWhenNavigating() {
+        ui.onNodeWithTag("new-card").performClick()
+        ui.onNodeWithTag("nav-BOOK").assertIsSelected()
+        val prompt = ui.onNodeWithText("添加题干图").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val answer = ui.onNodeWithText("添加答案图").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(prompt.right < answer.left)
+        assertEquals(prompt.top, answer.top)
+        val save = ui.onNodeWithTag("save-card").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        ui.onNodeWithTag("editor-source").performScrollTo().performTextInput("习题 3.2")
+        assertEquals(save, ui.onNodeWithTag("save-card").fetchSemanticsNode().boundsInRoot)
+        val draft = model.editor.draft
+        ui.onNodeWithTag("nav-STUDY").performClick()
+        ui.onNodeWithText("暂存离开").performClick()
+        ui.waitUntil(10000) { !model.busy && model.page == Page.CONCEPTS }
+        val saved = model.drafts.single { it.draftId == draft }
+        ui.runOnIdle { model.draft(saved) }
+        ui.onNodeWithTag("editor-source").assertTextContains("习题 3.2")
+        ui.onNodeWithTag("nav-HOME").performClick()
+        ui.onNodeWithText("放弃改动").performClick()
+        ui.runOnIdle { assertEquals(Page.HOME, model.page) }
+    }
+
     @Test fun captureTwiceResumeDraftViewAndRestoreFromSubjectTrash() {
         ui.onNodeWithTag("new-card").performClick()
         paste(0x00FF00)
@@ -432,12 +456,12 @@ class DesktopNotebookTest {
         assertEquals(1, model.editor.body.pictures.size)
         assertEquals(1, model.editor.body.answers.size)
         ui.onNodeWithTag("question-text").performScrollTo().performTextInput("积分草稿")
-        ui.onNodeWithText("仅存为本机草稿").performScrollTo().performClick()
+        ui.onNodeWithText("暂存草稿").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { model.page == Page.HOME && model.drafts.size == 1 }
         assertTrue(model.cards.isEmpty())
         ui.onNodeWithTag("home-list").performScrollToNode(hasText("继续录入  ·  积分草稿"))
         ui.onNodeWithText("继续录入  ·  积分草稿").performClick()
-        ui.onNodeWithTag("save-card").performScrollTo().performClick()
+        ui.onNodeWithTag("save-card").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { model.cards.size == 1 && model.page == Page.HOME }
         assertTrue(model.drafts.isEmpty())
         assertEquals(StudyDays.today().plusDays(1), model.cards.single().plan.due)
