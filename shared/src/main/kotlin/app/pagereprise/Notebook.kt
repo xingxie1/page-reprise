@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import app.pagereprise.core.Card
 import app.pagereprise.core.Subjects
 import app.pagereprise.core.Library
@@ -48,20 +49,20 @@ private data class NotebookPage(val focus: Boolean, val filter: BookFilter, val 
 }
 
 @Composable
-internal fun Book(model: StudyModel, bookTurn: PageTurn, wide: Boolean, expanded: Boolean, toggleRail: () -> Unit,
+internal fun Book(model: StudyModel, bookTurn: PageTurn, wide: Boolean, indexWidth: Dp, expanded: Boolean, toggleRail: () -> Unit,
                   focusMode: Boolean, toggleFocus: () -> Unit) {
     if (!model.ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("正在读取题本…") }
         return
     }
     key(model.owner, model.subject, model.focus) {
-        NotebookPages(model, bookTurn, wide, expanded, toggleRail, focusMode, toggleFocus)
+        NotebookPages(model, bookTurn, wide, indexWidth, expanded, toggleRail, focusMode, toggleFocus)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, expanded: Boolean,
+private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, indexWidth: Dp, expanded: Boolean,
                           toggleRail: () -> Unit, focusMode: Boolean, toggleFocus: () -> Unit) {
     var filter by rememberSaveable { mutableStateOf(BookFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -88,8 +89,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
             Modifier.fillMaxWidth().then(filterSwipe).testTag("book-filters"), tag = { "filter:" + BookFilter.entries[it].label },
             onSelect = { if (nextBook == null) filterTurn.select(filter.ordinal, it) }, underline = true)
     }
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("book-pages")) {
-        val indexWidth = (maxWidth * .26f).coerceIn(246.dp, 300.dp)
+    Box(Modifier.fillMaxSize().testTag("book-pages")) {
         Column(Modifier.fillMaxSize()) {
             if (!focusMode) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -106,10 +106,10 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                             }
                         } else IconButton(model::back, Modifier.semantics { contentDescription = "返回" }) { ShelfIcon(ShelfGlyph.BACK) }
                         SubjectPicker(model.subjects, model.subject, "book-subject", { model.openBook(it, page.focus) },
-                            heading = true, small = !full, modifier = Modifier.widthIn(max = if (wide) 210.dp else 119.dp))
+                            heading = true, small = !full, modifier = if (wide) Modifier else Modifier.weight(1f, fill = false))
                         SlidingTabs(listOf("普通本", "重点本"), bookIndex, bookTurn, bookTurn.target, Modifier.testTag("book-switcher"),
                             tag = { "choose-book:" + (it == 1) }, onSelect = { bookTurn.select(bookIndex, it) })
-                        Spacer(Modifier.weight(1f))
+                        if (wide) Spacer(Modifier.weight(1f))
                         if (actions) {
                             if (page.book.any { it.due(page.today) }) TextButton({ model.start(false) }) { Text("开始到期复习") }
                             else TextButton({ model.start(true, rows) }, enabled = rows.any { !it.conflict }) { Text("手动抽练") }

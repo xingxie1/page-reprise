@@ -54,13 +54,14 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         Box(Modifier.fillMaxSize()) {
             val background = if (model.viewedPhoto == null) Modifier else Modifier.clearAndSetSemantics { }
             Scaffold(modifier = background, containerColor = colors.background, contentColor = colors.onBackground, snackbarHost = {
-                val clearance = when { study -> 88.dp; model.page == Page.BOOK -> 52.dp; else -> 0.dp }
+                val clearance = when { study || model.page == Page.REVIEW -> 88.dp; model.page == Page.BOOK -> 60.dp; else -> 0.dp }
                 SnackbarHost(snacks, Modifier.padding(bottom = clearance))
             }) { padding ->
                 BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()) {
                     val root = model.page in listOf(Page.HOME, Page.BOOK, Page.CONCEPTS, Page.CONCEPT_REVIEW)
                     val rail = root && maxWidth >= 840.dp
                     val wideBook = book && maxWidth >= 700.dp
+                    val bookIndexWidth = (maxWidth * .26f).coerceIn(246.dp, 300.dp)
                     val compact = maxWidth < 1060.dp
                     val railWidth = if (compact) 78.dp else 190.dp
                     val bottom = model.page == Page.HOME && !rail && maxHeight >= 540.dp
@@ -89,6 +90,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                         Page.CONCEPT_DETAIL -> "知识点详情"
                                         Page.CONCEPT_TRASH -> "知识点回收站"
                                         Page.TODAY -> "今日复习"
+                                        Page.REVIEW -> if (model.manual) "手动抽练 · 不改变排期" else "到期复习"
                                         Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
                                         else -> Subjects.name(model.subject) + if (model.focus) " · 重点错题本" else " · 普通错题本"
                                     }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
@@ -102,7 +104,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                 when (model.page) {
                                     Page.HOME -> Home(model, rail)
                                     Page.TODAY -> TodayScreen(model, todayList)
-                                    Page.BOOK -> Book(model, bookTurn, wideBook, expanded, { expanded = !expanded },
+                                    Page.BOOK -> Book(model, bookTurn, wideBook, bookIndexWidth, expanded, { expanded = !expanded },
                                         wideBook && focusMode, { focusMode = !focusMode })
                                     Page.REVIEW -> Review(model)
                                     Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY ->

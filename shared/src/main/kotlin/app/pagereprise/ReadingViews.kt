@@ -2,6 +2,8 @@ package app.pagereprise
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -118,7 +120,7 @@ internal fun FolioHeading(card: Card, today: java.time.LocalDate, wide: Boolean)
 
 @Composable
 internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, widePreview: Boolean,
-                             folioMode: ReadingMode? = null, toggle: () -> Unit) {
+                             folioMode: ReadingMode? = null, reviewing: Boolean = false, toggle: () -> Unit) {
     val folio = folioMode != null
     var mode by rememberSaveable(card.id) { mutableStateOf(ReadingMode.TEXT) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -127,6 +129,7 @@ internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, wid
             if (!folio) ReadingTools(model, card, mode, { mode = it })
             val selected = folioMode ?: mode
             ReadingSide(model, card, false, selected, wide, folio)
+            if (reviewing && !reveal) return@Column
             val answerLabel = if (reveal) "收起答案与错因" else "核对答案与错因"
             if (folio) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -136,9 +139,21 @@ internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, wid
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             } else OutlinedButton(onClick = toggle, modifier = Modifier.fillMaxWidth()) { Text(answerLabel) }
-            if (reveal) ReadingSide(model, card, true, selected, wide, folio)
+            if (reveal) {
+                if (reviewing) AnswerAnchor(model.manual)
+                ReadingSide(model, card, true, selected, wide, folio)
+            }
         }
     }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AnswerAnchor(manual: Boolean) {
+    val anchor = remember { BringIntoViewRequester() }
+    val preview = with(androidx.compose.ui.platform.LocalDensity.current) { 156.dp.toPx() }
+    Text(if (manual) "答案与错因" else "猜对也算没做对", Modifier.bringIntoViewRequester(anchor), style = MaterialTheme.typography.bodySmall)
+    LaunchedEffect(anchor) { anchor.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, preview)) }
 }
 
 @Composable

@@ -469,7 +469,8 @@ class DesktopNotebookTest {
         ui.waitUntil(10000) { model.cards.size == 1 }
         ui.onNodeWithTag("book:cs:false").performScrollTo().performClick()
         ui.onNodeWithText("开始到期复习").performClick()
-        ui.onNodeWithText("没做对（含猜对）").performScrollTo().performClick()
+        ui.onNodeWithTag("check-answer").assertIsDisplayed().performClick()
+        ui.onNodeWithTag("grade-wrong").assertIsDisplayed().performClick()
         ui.onNodeWithText("确认移入重点本").performClick()
         ui.waitUntil(10000) { model.cards.single().plan.focus }
         val card = model.cards.single()
@@ -477,6 +478,30 @@ class DesktopNotebookTest {
         assertTrue(Library.book(model.cards, "math", true).isEmpty())
         assertTrue(Library.book(model.cards, "cs", false).isEmpty())
     }
+    @Test fun dashboardQueueTracksTheSelectedBookAndRequiresRevealForEachGrade() {
+        val at = StudyDays.today().minusDays(2).atStartOfDay(StudyDays.zone).toInstant().toEpochMilli()
+        val first = Event.create("math", Body(title = "矩阵", solution = "秩"), at)
+        val second = Event.create("english", Body(title = "长难句", solution = "定语从句"), at + 10)
+        runBlocking { platform.store.merge(model.owner, listOf(second, first), true) }
+        ui.runOnIdle { model.foreground() }
+        ui.waitUntil(10000) { model.dueCards.size == 2 }
+        ui.onNodeWithTag("start-today").performClick()
+        assertEquals(listOf(first.id, second.id), model.queue.map { it.card })
+        ui.onNodeWithTag("turn-" + second.id).performClick()
+        ui.onNodeWithTag("grade-right").assertDoesNotExist()
+        assertEquals("english", model.subject)
+        ui.onNodeWithTag("check-answer").performClick()
+        ui.onNodeWithText("定语从句").assertExists()
+        ui.onNodeWithTag("grade-right").performClick()
+        ui.waitUntil(10000) { !model.busy && model.queue.size == 1 }
+        assertEquals("math", model.subject)
+        ui.onNodeWithTag("grade-right").assertDoesNotExist()
+        assertEquals(first.id, model.book.single().id)
+        assertEquals(first.id, model.dueCards.single().id)
+        assertEquals(List(7) { 0 }, reviewWeek(model.cards, model.today))
+        assertEquals(listOf(0, 0, 0, 0, 0, 0, 1), reviewWeek(model.cards, model.today.plusDays(1)))
+    }
+
     @Test fun todayOpensOneDueCardAndReturnsToTheSortedList() {
         val at = StudyDays.today().minusDays(2).atStartOfDay(StudyDays.zone).toInstant().toEpochMilli()
         val old = Event.create("cs-os", Body(title = "缺页"), at)
@@ -487,7 +512,8 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("open-today").performClick()
         assertEquals(listOf(old.id, next.id), model.dueCards.map { it.id })
         ui.onNodeWithTag("today-" + old.id).performClick()
-        ui.onNodeWithText("独立做对了").performScrollTo().performClick()
+        ui.onNodeWithTag("check-answer").assertIsDisplayed().performClick()
+        ui.onNodeWithTag("grade-right").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { model.page == Page.TODAY && model.dueCards.size == 1 }
         ui.onNodeWithTag("today-" + next.id).assertExists()
     }

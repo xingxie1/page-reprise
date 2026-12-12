@@ -59,7 +59,9 @@ internal fun Home(model: StudyModel, rail: Boolean) {
                 }
                 keys.forEach { key ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable(role = Role.Button,
+                        onClickLabel = "打开" + Subjects.name(key) + "普通本") { model.openBook(key, false) },
+                        verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).heightIn(min = 48.dp).testTag("subject:" + key)
                             .clickable(role = Role.Button) { model.openBook(key, false) },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 6.dp)) {

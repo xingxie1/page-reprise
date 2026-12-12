@@ -337,12 +337,12 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         manual = false
         reviewOrigin = Page.HOME
         queue = dueCards.map(::Turn)
-        selectTurn(queue.first())
         page = Page.REVIEW
+        selectTurn(queue.first())
     }
 
     fun selectTurn(turn: Turn) {
-        if (busy || turn !in queue) return
+        if (page != Page.REVIEW || busy || turn !in queue) return
         if (queue.first() != turn) queue = listOf(turn) + queue.filterNot { it == turn }
         subject = turn.subject
         focus = turn.focus
@@ -368,7 +368,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         queue.firstOrNull()?.let { subject = it.subject; focus = it.focus }
         if (queue.isEmpty()) {
             page = if (reviewOrigin == Page.TODAY) Page.TODAY else Page.HOME
-            if (page == Page.HOME) message = "本次复习已结束，没有切换到其他题本"
+            if (page == Page.HOME) message = if (reviewOrigin == Page.HOME) "本次复习已结束" else "本次复习已结束，没有切换到其他题本"
         }
     }
 

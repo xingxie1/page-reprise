@@ -128,7 +128,8 @@ class AlbumImportTest {
                 val graded = ui.runOnIdle { requireNotNull(model.conceptDraw).id }
                 ui.onNodeWithText("再抽一条").assertIsEnabled().performClick()
                 ui.waitUntil(10000) { model.conceptDraw?.let { it.id != graded && it.remembered == null } == true }
-                if (narrow) ui.onNodeWithText("显示内容").performClick()
+                ui.onNodeWithText("记住").assertDoesNotExist()
+                ui.onNodeWithText("显示内容").performClick()
                 ui.onNodeWithText("记住").assertIsEnabled().performClick()
                 ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
                 assertEquals(expectedWeight, model.concepts.single { it.id == picked.id }.baseWeight, 0.0)

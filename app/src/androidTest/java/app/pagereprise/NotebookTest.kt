@@ -89,8 +89,9 @@ class NotebookTest {
         if (contentBounds.right - contentBounds.left >= 700.dp) assertTrue(imageBounds.right <= textBounds.left)
         else assertTrue(imageBounds.bottom <= textBounds.top)
         screen.onNodeWithText(answer).assertDoesNotExist()
-        reveal.performScrollTo().performClick()
-        screen.onNodeWithText(answer).assertExists()
+        reveal.performScrollTo().assertIsDisplayed().performClick()
+        screen.waitUntil(5000) { screen.onAllNodesWithText(answer).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithText(answer).performScrollTo().assertIsDisplayed()
         screen.onNodeWithText("收起答案与错因").performScrollTo().performClick()
         screen.onNodeWithText(answer).assertDoesNotExist()
         assertEquals(0, model.readingCount)
@@ -234,10 +235,11 @@ class NotebookTest {
                 model.openBook("cs", false)
                 model.start(false, model.cards.filter { it.id == first.card })
             }
-            screen.onNodeWithText("没做对（含猜对）").performScrollTo().performClick()
+            screen.onNodeWithTag("check-answer").assertIsDisplayed().performClick()
+            screen.onNodeWithTag("grade-wrong").assertIsDisplayed().performClick()
             screen.onNodeWithText("取消").performClick()
             assertEquals(1, model.cards.first { it.id == first.card }.plan.resets)
-            screen.onNodeWithText("没做对（含猜对）").performScrollTo().performClick()
+            screen.onNodeWithTag("grade-wrong").assertIsDisplayed().performClick()
             screen.onNodeWithText("确认移入重点本").performClick()
             screen.waitUntil(10000) { model.cards.firstOrNull { it.id == first.card }?.plan?.focus == true }
             val saved = runBlocking { Library.card(store.dao.item(model.owner, first.card).map { Codec.decode(it.payload) })!! }
@@ -371,7 +373,8 @@ class NotebookTest {
             assertEquals(listOf(first.id, last.id), model.dueCards.map { it.id }.filter { it == first.id || it == last.id })
             screen.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-" + first.id))
             screen.onNodeWithTag("today-" + first.id).performClick()
-            screen.onNodeWithText("独立做对了").performScrollTo().performClick()
+            screen.onNodeWithTag("check-answer").assertIsDisplayed().performClick()
+            screen.onNodeWithTag("grade-right").assertIsDisplayed().performClick()
             screen.waitUntil(10000) { model.page == Page.TODAY && model.dueCards.none { it.id == first.id } }
             assertTrue(model.dueCards.any { it.id == last.id })
             screen.runOnIdle { model.newEditor() }
