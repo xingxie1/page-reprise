@@ -88,10 +88,11 @@ internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier) 
             model.lastSync == 0L -> "等待同步"
             else -> "最近同步 " + app.pagereprise.core.StudyDays.date(model.lastSync)
         }, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        TextButton(model::settings, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
+        TextButton(model::settings, enabled = !model.busy, modifier = Modifier.fillMaxWidth().semantics {
+            if (compact) contentDescription = "设置"
+        }) {
             ShelfIcon(ShelfGlyph.SETTINGS)
             if (!compact) { Spacer(Modifier.width(12.dp)); Text("设置", Modifier.weight(1f)) }
-            else Spacer(Modifier.semantics { contentDescription = "设置" })
         }
     }
 }

@@ -136,7 +136,12 @@ internal fun EditorScreen(model: StudyModel) {
                 TextButton(onClick = model::stopReading) { Text("跳过剩余识别，保留原图") }
             }
             Button(onClick = model::saveCard, enabled = !model.busy && editor.subject.isNotBlank() && (editor.body.title.isNotBlank() || editor.body.pictures.isNotEmpty()), modifier = Modifier.fillMaxWidth().testTag("save-card")) {
-                Text(when { concept -> "保存知识点"; editor.card == null -> "保存到" + Subjects.name(editor.subject) + "普通本"; else -> "保存改动，不改变排期" })
+                Text(when {
+                    editor.subject.isBlank() -> "选好科目后保存"
+                    concept -> "保存知识点"
+                    editor.card == null -> "保存到" + Subjects.name(editor.subject) + "普通本"
+                    else -> "保存改动，不改变排期"
+                })
             }
             if (editor.card == null) OutlinedButton(onClick = model::saveDraft, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("仅存为本机草稿") }
         }

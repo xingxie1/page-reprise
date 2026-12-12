@@ -90,6 +90,7 @@ class NotebookTest {
         else assertTrue(imageBounds.bottom <= textBounds.top)
         screen.onNodeWithText(answer).assertDoesNotExist()
         reveal.performScrollTo().assertIsDisplayed().performClick()
+        screen.onNodeWithText("收起答案与错因").assertExists()
         screen.waitUntil(5000) { screen.onAllNodesWithText(answer).fetchSemanticsNodes().isNotEmpty() }
         screen.onNodeWithText(answer).performScrollTo().assertIsDisplayed()
         screen.onNodeWithText("收起答案与错因").performScrollTo().performClick()

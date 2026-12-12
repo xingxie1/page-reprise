@@ -238,7 +238,14 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     }
     fun settings() { page = Page.SETTINGS }
     fun issues() { page = Page.ISSUES }
-    fun detail(card: Card) { subject = card.subject; focus = card.plan.focus; selected = card.id; page = Page.DETAIL }
+    fun detail(card: Card) {
+        // A save confirmation from the previous screen can cover the answer button on phones.
+        message = null
+        subject = card.subject
+        focus = card.plan.focus
+        selected = card.id
+        page = Page.DETAIL
+    }
     private val studyPage get() = if (conceptDraw == null) Page.CONCEPTS else Page.CONCEPT_REVIEW
     private var detailFromLibrary = false
     var conceptRevealed by mutableStateOf(false); private set
