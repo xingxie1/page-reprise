@@ -9,7 +9,9 @@ import java.io.File
 import java.time.LocalDate
 
 enum class Page { HOME, TODAY, BOOK, REVIEW, DETAIL, EDITOR, SETTINGS, ISSUES, TRASH, CONCEPTS, CONCEPT_LIBRARY, CONCEPT_DETAIL, CONCEPT_REVIEW, CONCEPT_TRASH }
-data class Turn(val card: String, val round: String)
+data class Turn(val card: String, val round: String, val subject: String, val focus: Boolean) {
+    constructor(card: Card) : this(card.id, card.round, card.subject, card.plan.focus)
+}
 data class ConceptDraw(val concept: String, val version: String, val id: String = newId(), val remembered: Boolean? = null)
 data class AnswerShare(val editorId: String, val serial: Int)
 data class ViewedPhoto(val hash: String, val label: String)
@@ -47,6 +49,12 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         if (concept) conceptReadingChoice = enabled else readingChoice = enabled
         if (!enabled) stopReading()
     }
+    var darkMode by mutableStateOf(prefs.getLong("dark-mode", 0L) == 1L); private set
+    fun changeDarkMode(enabled: Boolean) {
+        prefs.putLong("dark-mode", if (enabled) 1L else 0L)
+        darkMode = enabled
+    }
+
     var readingSize by mutableIntStateOf(prefs.getLong("reading-size", 17).toInt().coerceIn(15, 25)); private set
     fun resizeReading(step: Int) {
         readingSize = (readingSize + step).coerceIn(15, 25)
@@ -221,7 +229,13 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
 
     private suspend fun updated() { reload(); sync() }
     fun openToday() { page = Page.TODAY }
-    fun openBook(key: String, important: Boolean) { subject = key; focus = important; page = Page.BOOK }
+    var recentBooks by mutableStateOf(emptyList<Pair<String, Boolean>>()); private set
+    fun openBook(key: String, important: Boolean) {
+        subject = key
+        focus = important
+        recentBooks = (listOf(key to important) + recentBooks.filterNot { it.first == key }).take(3)
+        page = Page.BOOK
+    }
     fun settings() { page = Page.SETTINGS }
     fun issues() { page = Page.ISSUES }
     fun detail(card: Card) { subject = card.subject; focus = card.plan.focus; selected = card.id; page = Page.DETAIL }
@@ -316,6 +330,24 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
             else -> Page.HOME
         }
     }
+    // Only an explicit start from the dashboard follows the full, chronological due list.
+    // Capture the subject and book per turn so an external move cannot be scored in the wrong book.
+    fun startToday() {
+        if (busy || dueCards.isEmpty()) return
+        manual = false
+        reviewOrigin = Page.HOME
+        queue = dueCards.map(::Turn)
+        selectTurn(queue.first())
+        page = Page.REVIEW
+    }
+
+    fun selectTurn(turn: Turn) {
+        if (busy || turn !in queue) return
+        if (queue.first() != turn) queue = listOf(turn) + queue.filterNot { it == turn }
+        subject = turn.subject
+        focus = turn.focus
+    }
+
     fun reviewToday(card: Card) {
         if (dueCards.none { it.id == card.id && it.round == card.round }) return
         subject = card.subject
@@ -328,11 +360,12 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         if (scoped.isEmpty()) { message = "这本没有可复习的题"; return }
         reviewOrigin = if (page == Page.TODAY) Page.TODAY else Page.BOOK
         manual = practice
-        queue = scoped.map { Turn(it.id, it.round) }
+        queue = scoped.map(::Turn)
         page = Page.REVIEW
     }
     fun next() {
         queue = queue.drop(1)
+        queue.firstOrNull()?.let { subject = it.subject; focus = it.focus }
         if (queue.isEmpty()) {
             page = if (reviewOrigin == Page.TODAY) Page.TODAY else Page.HOME
             if (page == Page.HOME) message = "本次复习已结束，没有切换到其他题本"
@@ -340,7 +373,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     }
 
     fun grade(card: Card, right: Boolean, approved: Boolean) = perform {
-        check(!manual && queue.firstOrNull() == Turn(card.id, card.round))
+        check(!manual && queue.firstOrNull() == Turn(card))
         store.act(owner, card.id) { fresh ->
             check(fresh.subject == subject && fresh.plan.focus == focus && fresh.round == card.round) { "题目已更新，请重新开本" }
             require(right || fresh.plan.resets != 1 || approved) { "请先确认升入永久重点本" }
@@ -587,6 +620,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     }
 
     private suspend fun switch(auth: Session?) {
+        recentBooks = emptyList()
         closePhoto()
         MediaFiles.protect(owner, null)
         vault.write(auth)

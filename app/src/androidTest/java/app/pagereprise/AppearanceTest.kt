@@ -17,7 +17,7 @@ import org.junit.Test
 class AppearanceTest {
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
 
-    @Test fun launcherMaskPreservesThreeBookSpinesAndShelf() {
+    @Test fun launcherMaskPreservesPagesSpineAndLeaf() {
         val activity = screen.activity
         val icon = activity.packageManager.getApplicationIcon(activity.applicationInfo) as AdaptiveIconDrawable
         val size = 96
@@ -25,12 +25,10 @@ class AppearanceTest {
         try {
             icon.setBounds(0, 0, size, size)
             icon.draw(Canvas(bitmap))
-            fun dark(x: Int, y: Int) = bitmap.getPixel(x, y).let { Color.alpha(it) == 255 && Color.green(it) in 65..120 }
-            // Three separate spines at mid-height, with mint gaps and a shelf underneath.
-            val center = (8 until size - 8).filter { dark(it, 49) }
-            assertEquals(3, center.count { it - 1 !in center })
-            assertTrue((60..84).any { y -> (18..77).count { x -> dark(x, y) } >= 54 })
-            assertTrue((6..30).any { y -> bitmap.getPixel(48, y) == Color.rgb(182, 233, 216) })
+            assertEquals(Color.rgb(232, 255, 246), bitmap.getPixel(30, 52))
+            assertEquals(Color.rgb(145, 215, 180), bitmap.getPixel(66, 52))
+            assertEquals(Color.rgb(17, 104, 84), bitmap.getPixel(48, 56))
+            assertTrue((18..45).any { y -> bitmap.getPixel(59, y) == Color.rgb(246, 228, 184) })
         } finally {
             bitmap.recycle()
         }
@@ -48,18 +46,26 @@ class AppearanceTest {
         } finally { screen.runOnIdle { model.resizeReading(original - model.readingSize); model.home() } }
     }
 
-    @Test fun dashboardUsesMintPaperAndDarkSystemBarIcons() {
-        val hero = screen.onNodeWithTag("open-today").captureToImage().toPixelMap()
-        val mint = Color.rgb(203, 233, 217)
-        val samples = (4 until hero.width - 4 step 4).flatMap { x ->
-            (4 until hero.height - 4 step 4).map { y -> hero[x, y].toArgb() }
-        }
-        assertTrue("Mint background fills most of the hero", samples.count { it == mint } > samples.size / 2)
-        screen.runOnIdle {
-            val window = screen.activity.window
-            val bars = WindowCompat.getInsetsController(window, window.decorView)
-            assertTrue(bars.isAppearanceLightStatusBars)
-            assertTrue(bars.isAppearanceLightNavigationBars)
-        }
+    @Test fun dashboardAndSystemBarsUseTheSelectedPalette() {
+        val model = screen.activity.model
+        val original = model.darkMode
+        try {
+            for (night in listOf(false, true)) {
+                screen.runOnIdle { model.settings() }
+                val toggle = screen.onNodeWithTag("dark-mode").performScrollTo()
+                if (model.darkMode != night) toggle.performClick()
+                if (night) toggle.assertIsOn() else toggle.assertIsOff()
+                screen.runOnIdle { model.home() }
+                val hero = screen.onNodeWithTag("open-today").captureToImage().toPixelMap()
+                val expected = if (night) Color.rgb(34, 41, 66) else Color.rgb(230, 241, 235)
+                assertTrue((16 until hero.height - 16 step 4).count { y -> hero[hero.width / 7, y].toArgb() == expected } > 5)
+                screen.runOnIdle {
+                    val window = screen.activity.window
+                    val bars = WindowCompat.getInsetsController(window, window.decorView)
+                    assertEquals(!night, bars.isAppearanceLightStatusBars)
+                    assertEquals(!night, bars.isAppearanceLightNavigationBars)
+                }
+            }
+        } finally { screen.runOnIdle { model.changeDarkMode(original); model.home() } }
     }
 }

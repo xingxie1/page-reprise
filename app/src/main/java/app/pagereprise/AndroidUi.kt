@@ -22,10 +22,13 @@ import androidx.core.view.*
 import java.io.File
 
 @Composable
-internal fun brandIcon() = painterResource(R.drawable.reprise_loop)
+internal fun brandIcon() = painterResource(R.drawable.study_icon)
 
 @Composable
-internal fun shelfArt() = painterResource(R.drawable.shelf_study)
+internal fun shelfArt(night: Boolean) = painterResource(if (night) R.drawable.study_night else R.drawable.study_day)
+
+@Composable
+internal fun recallArt() = painterResource(R.drawable.study_cards)
 
 internal fun Context.inputFile(uri: Uri) = InputFile {
     require(uri.scheme == "content") { "请选择系统分享或相册中的文件" }

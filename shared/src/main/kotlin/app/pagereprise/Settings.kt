@@ -28,6 +28,7 @@ internal fun Settings(model: StudyModel) {
     val importer = rememberBackupImporter(model::stage)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("设置")
+        ShelfSwitch("深色模式", "仅在这台设备生效", model.darkMode, "dark-mode", model::changeDarkMode)
         ReadingKeySettings(model)
         model.updates?.let { updates ->
             Sheet(Modifier.fillMaxWidth()) {

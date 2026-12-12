@@ -86,13 +86,7 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val subject = Subjects.name(item.subject)
                         val mixedSubjects = model.conceptSubject == null
-                        if (search == null && mixedSubjects) Surface(Modifier.size(34.dp, 40.dp).clearAndSetSemantics { },
-                            shape = RoundedCornerShape(3.dp), color = folioPaper, border = BorderStroke(1.dp, colors.outlineVariant)) {
-                            val label = if (item.subject.startsWith("cs-")) item.subject.substringAfter('-').uppercase() else subject
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = conceptHeadingFont, color = colors.primary)
-                            }
-                        }
+                        if (search == null && mixedSubjects) SubjectMark(item.subject)
                         Column(Modifier.weight(1f)) {
                             Text(item.label, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                                 style = MaterialTheme.typography.bodyMedium)

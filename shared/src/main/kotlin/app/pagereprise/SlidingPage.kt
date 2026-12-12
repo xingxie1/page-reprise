@@ -1,6 +1,9 @@
 package app.pagereprise
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -45,7 +48,7 @@ internal fun SlidingTabs(labels: List<String>, selected: Int, turn: PageTurn, de
                          tag: (Int) -> String, onSelect: (Int) -> Unit, underline: Boolean = false) {
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
     val colors = MaterialTheme.colorScheme
-    val nominalHeight = with(LocalDensity.current) { 32.dp.toPx() }
+    val nominalHeight = with(LocalDensity.current) { 40.dp.toPx() }
     val active = if (turn.showTarget) destination ?: selected else selected
     FlowRow(modifier.drawBehind {
         val start = bounds[selected] ?: return@drawBehind
@@ -53,21 +56,25 @@ internal fun SlidingTabs(labels: List<String>, selected: Int, turn: PageTurn, de
         val fraction = if (destination == null) 0f else turn.fraction
         val pill = lerp(start, end, fraction)
         if (underline) {
-            val y = pill.bottom + 2.dp.toPx()
+            val y = size.height - 1.dp.toPx()
             drawLine(colors.primary, Offset(pill.left + 6.dp.toPx(), y), Offset(pill.right - 6.dp.toPx(), y), 2.dp.toPx())
         } else {
-            drawRoundRect(colors.surfaceVariant, Offset(0f, start.top), Size(size.width, start.height), CornerRadius(8.dp.toPx()))
-            drawRoundRect(colors.secondaryContainer, pill.topLeft, pill.size, CornerRadius(7.dp.toPx()))
+            drawRoundRect(colors.surfaceContainer, Offset(0f, start.top), Size(size.width, start.height), CornerRadius(8.dp.toPx()))
+            drawRoundRect(colors.surface, pill.topLeft + Offset(2.dp.toPx(), 2.dp.toPx()), Size(pill.width - 4.dp.toPx(), pill.height - 4.dp.toPx()), CornerRadius(6.dp.toPx()))
         }
     }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { index, label ->
-            FilterChip(selected = index == active, onClick = { onSelect(index) }, label = { Text(label) },
-                colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent, selectedContainerColor = Color.Transparent),
-                border = null, modifier = Modifier.testTag(tag(index)).onPlaced { item ->
+            val tab = if (underline) Modifier.weight(1f) else Modifier.widthIn(min = 60.dp)
+            Box(tab.heightIn(min = 48.dp).selectable(index == active, role = Role.Tab) { onSelect(index) }
+                .testTag(tag(index)).onPlaced { item ->
                     val pos = item.positionInParent()
                     val inset = ((item.size.height - nominalHeight) / 2f).coerceIn(0f, nominalHeight / 4f)
                     bounds[index] = Rect(pos.x, pos.y + inset, pos.x + item.size.width, pos.y + item.size.height - inset)
-                })
+                }, contentAlignment = Alignment.Center) {
+                Text(label, Modifier.padding(horizontal = if (underline) 0.dp else 8.dp),
+                    color = if (active == index) colors.primary else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

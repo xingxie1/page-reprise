@@ -168,6 +168,7 @@ class DesktopNotebookTest {
         ui.waitUntil(10000) { !model.busy }
         listOf(4.0, 2.0, 1.0, 0.75, 0.5).forEachIndexed { i, expectedWeight ->
             ui.onNodeWithText("再抽一条").performClick()
+            ui.onNodeWithText("显示内容").performClick()
             ui.onNodeWithText("记住").performClick()
             ui.waitUntil(10000) { !model.busy && model.concepts.single().remembered == i + 1 }
             assertEquals(expectedWeight, model.concepts.single().baseWeight, 0.0)
@@ -243,7 +244,7 @@ class DesktopNotebookTest {
         assertTrue(out.readText().contains(formula))
         assertTrue(out.readText().contains("#001 · 定积分"))
         assertTrue(out.readText().contains("只在展开后显示"))
-        ui.onNodeWithTag("card-actions").performScrollTo().performClick()
+        ui.onNodeWithTag("card-actions").assertIsDisplayed().performClick()
         ui.onNodeWithText("编辑题目").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(Page.EDITOR, model.page); assertEquals(model.cards.single().id, model.editor.card) }
     }
@@ -275,7 +276,8 @@ class DesktopNotebookTest {
         ui.runOnIdle { assertFalse(model.focus) }
         ui.onNodeWithTag("choose-book:true").performClick()
         ui.onNodeWithTag("filter:全部").assertIsSelected()
-        ui.onNodeWithText("‹ 返回").performClick()
+        ui.onNodeWithTag("toggle-rail").performClick()
+        ui.onNodeWithTag("nav-HOME").performClick()
         ui.onNodeWithTag("book:math:true").performMouseInput { click() }
         ui.onNodeWithTag("choose-book:true").assertIsSelected()
         ui.runOnIdle { assertTrue(model.focus) }
@@ -365,6 +367,33 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("book-next").assertIsNotEnabled()
     }
 
+    @Test fun railAndFocusModePreserveSearchSelectedCardAndOpenAnswer() {
+        val example = Event.create("math", Body(title = "线性代数", solution = "二次型"))
+        runBlocking { platform.store.merge(model.owner, listOf(example), false) }
+        ui.runOnIdle { model.foreground(); model.openBook("math", false) }
+        ui.waitUntil(10000) { model.book.size == 1 }
+        ui.onNodeWithTag("main-rail").assertDoesNotExist()
+        ui.onNodeWithTag("book-search").performTextInput("代数")
+        ui.onNodeWithText("核对答案与错因").performScrollTo().performClick()
+        val paper = ui.onNodeWithTag("folio-paper")
+        val before = paper.fetchSemanticsNode().size.width
+        ui.onNodeWithTag("toggle-rail").performClick()
+        ui.onNodeWithTag("main-rail").assertIsDisplayed()
+        assertTrue(before > paper.fetchSemanticsNode().size.width)
+        ui.onNodeWithTag("toggle-rail").performClick()
+        ui.onNodeWithTag("focus-mode").performClick()
+        ui.onNodeWithTag("book-search").assertDoesNotExist()
+        assertTrue(before < paper.fetchSemanticsNode().size.width)
+        ui.onNodeWithTag("focus-mode").performClick()
+        ui.onNodeWithTag("book-search").assertTextContains("代数")
+        ui.onNodeWithTag("book-item:" + example.id).assertIsSelected()
+        ui.onNodeWithText("二次型").assertExists()
+        ui.onNodeWithTag("toggle-rail").performClick()
+        ui.onNodeWithTag("nav-HOME").performClick()
+        ui.onNodeWithTag("book:math:false").performClick()
+        ui.onNodeWithTag("main-rail").assertDoesNotExist()
+    }
+
     @Test fun imageImportStartsInTheWindowsPicturesFolder() {
         SwingUtilities.invokeAndWait {
             val chooser = imageFileChooser()
@@ -419,7 +448,7 @@ class DesktopNotebookTest {
         ui.onNodeWithContentDescription("题干图，点按放大").performScrollTo().performClick()
         ui.onNodeWithTag("photo-viewer").assertExists()
         ui.onNodeWithContentDescription("关闭大图").performClick()
-        ui.onNodeWithTag("card-actions").performScrollTo().performClick()
+        ui.onNodeWithTag("card-actions").assertIsDisplayed().performClick()
         ui.onNodeWithText("删除错题").performScrollTo().performClick()
         ui.onNodeWithText("移入回收站").performClick()
         ui.waitUntil(10000) { model.discarded.size == 1 && model.cards.isEmpty() }

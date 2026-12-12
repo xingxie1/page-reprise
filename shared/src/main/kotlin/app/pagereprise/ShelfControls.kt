@@ -30,6 +30,11 @@ internal enum class ShelfGlyph(val path: String) {
     SETTINGS("M3 6h6m5 0h7 M3 12h12m5 0h1 M3 18h3m5 0h10 M9 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0 -5 0 M15 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0 -5 0 M6 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0 -5 0"),
     CHECK("M4.5 12.5l4.5 4.5 10.5 -11"), DOWN("M6 9l6 6 6 -6"), UP("M6 15l6 -6 6 6"),
     BACK("M14 5l-7 7 7 7"), MORE("M4 12h1 M11.5 12h1 M19 12h1"),
+    OPEN_RAIL("M5 3h14q2 0 2 2v14q0 2 -2 2H5q-2 0 -2 -2V5q0 -2 2 -2z M9 3v18 M13 9l3 3 -3 3"),
+    CLOSE_RAIL("M5 3h14q2 0 2 2v14q0 2 -2 2H5q-2 0 -2 -2V5q0 -2 2 -2z M9 3v18 M16 9l-3 3 3 3"),
+    EXPAND("M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6"),
+    SHRINK("M3 9h6V3 M15 3v6h6 M3 15h6v6 M15 21v-6h6"),
+    SEARCH("M17 10a7 7 0 1 1 -14 0 7 7 0 1 1 14 0 M15 15l6 6"),
     ADD("M12 5v14 M5 12h14"), ARROW("M4 12h15m-6 -6l6 6 -6 6")
 }
 
@@ -45,7 +50,7 @@ internal fun ShelfIcon(icon: ShelfGlyph, modifier: Modifier = Modifier.size(20.d
 
 @Composable
 internal fun SubjectPicker(keys: List<String>, current: String?, tag: String, onSelect: (String) -> Unit,
-                          allSubjects: Boolean = false, modifier: Modifier = Modifier, heading: Boolean = false) {
+                          allSubjects: Boolean = false, modifier: Modifier = Modifier, heading: Boolean = false, small: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
     val label = current?.takeIf { it.isNotEmpty() }?.let(Subjects::name) ?: if (allSubjects) "全部科目" else "选择科目"
@@ -54,9 +59,10 @@ internal fun SubjectPicker(keys: List<String>, current: String?, tag: String, on
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" }, shape = shelfShape,
             color = if (heading) Color.Transparent else colors.surface, contentColor = colors.primary,
             border = if (heading) null else BorderStroke(1.dp, if (expanded) colors.primary else colors.outline)) {
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(label, style = if (heading) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
+            Row(Modifier.padding(horizontal = if (small) 3.dp else 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (small) 2.dp else 8.dp)) {
+                Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = if (small) MaterialTheme.typography.titleMedium else if (heading) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
                 ShelfIcon(if (expanded) ShelfGlyph.UP else ShelfGlyph.DOWN, Modifier.size(16.dp))
             }
         }

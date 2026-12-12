@@ -1,6 +1,11 @@
 package app.pagereprise
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
@@ -44,41 +49,92 @@ internal fun ReadingEditor(model: StudyModel, target: ReadingPage) {
     }
 }
 
-private enum class ReadingMode(val label: String) { TEXT("题目"), IMAGE("原图"), BOTH("对照") }
+internal enum class ReadingMode(val label: String) { TEXT("题目"), IMAGE("原图"), BOTH("对照") }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, widePreview: Boolean, folio: Boolean = false, toggle: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = widePreview || maxWidth >= 700.dp
-        val hasText = card.body.readings?.let { it.questions.isNotEmpty() || it.answers.isNotEmpty() } == true
-        var mode by rememberSaveable(card.id) { mutableStateOf(ReadingMode.TEXT) }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (hasText) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ReadingMode.entries.forEach { choice ->
-                        val tab = Modifier.testTag("read-mode-" + choice.name)
-                        if (folio) {
-                            Box(tab.widthIn(min = 48.dp).height(48.dp)
-                                .selectable(mode == choice, role = Role.Tab) { mode = choice }, contentAlignment = Alignment.Center) {
-                                Text(choice.label, color = if (mode == choice) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (mode == choice) HorizontalDivider(Modifier.align(Alignment.BottomCenter).width(32.dp),
-                                    thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
-                            }
-                        } else FilterChip(mode == choice, { mode = choice }, { Text(choice.label) }, modifier = tab)
-                    }
-                    if (mode != ReadingMode.IMAGE) {
-                        TextButton(onClick = { model.resizeReading(-2) }, enabled = model.readingSize > 15) { Text("小字") }
-                        TextButton(onClick = { model.resizeReading(2) }, enabled = model.readingSize < 25) { Text("大字") }
-                    }
+internal fun ReadingTools(model: StudyModel, card: Card, mode: ReadingMode, change: (ReadingMode) -> Unit,
+                          focusMode: Boolean = false, toggleFocus: (() -> Unit)? = null, more: (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    val hasText = card.body.readings?.let { it.questions.isNotEmpty() || it.answers.isNotEmpty() } == true
+    if (!hasText && more == null && toggleFocus == null) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (hasText) ReadingMode.entries.forEach { choice ->
+            val active = mode == choice
+            Box(Modifier.widthIn(min = 48.dp).height(48.dp).testTag("read-mode-" + choice.name)
+                .selectable(active, role = Role.Tab) { change(choice) }, contentAlignment = Alignment.Center) {
+                Text(choice.label, Modifier.background(if (active) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                    RoundedCornerShape(7.dp)).padding(horizontal = 9.dp, vertical = 7.dp),
+                    color = if (active) colors.primary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (mode != ReadingMode.IMAGE) Box {
+            var sizes by remember { mutableStateOf(false) }
+            IconButton({ sizes = true }, Modifier.semantics { contentDescription = "调整字号" }) { Text("Aa") }
+            DropdownMenu(sizes, { sizes = false }, shape = shelfShape, containerColor = colors.surface) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ model.resizeReading(-2) }, enabled = model.readingSize > 15) { Text("小字") }
+                    Text(model.readingSize.toString())
+                    TextButton({ model.resizeReading(2) }, enabled = model.readingSize < 25) { Text("大字") }
                 }
             }
-            val selected = if (hasText) mode else ReadingMode.IMAGE
+        }
+        if (toggleFocus != null) IconButton(toggleFocus, Modifier.testTag("focus-mode").semantics {
+            contentDescription = if (focusMode) "退出专注阅读" else "专注阅读"
+        }) { ShelfIcon(if (focusMode) ShelfGlyph.SHRINK else ShelfGlyph.EXPAND) }
+        if (more != null) IconButton(more, Modifier.testTag("card-actions").semantics { contentDescription = "题目操作" }) {
+            ShelfIcon(ShelfGlyph.MORE)
+        }
+    }
+}
+
+@Composable
+internal fun FolioHeading(card: Card, today: java.time.LocalDate, wide: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("第 " + card.numberLabel.drop(1) + " 题", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        Text("　|　" + Subjects.name(card.subject) + if (card.plan.focus) " · 重点本" else "",
+            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        val day = card.plan.due
+        val late = day != null && day < today
+        val status = when {
+            card.conflict -> "待核对"
+            day == null -> "已掌握"
+            late -> "逾期 " + (today.toEpochDay() - day.toEpochDay()) + " 天"
+            today == day -> "今天到期"
+            else -> "${day.monthValue} 月 ${day.dayOfMonth} 日复习"
+        }
+        Text(status, Modifier.background(if (late) colors.tertiaryContainer else colors.secondaryContainer,
+            RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+            color = if (late) colors.tertiary else colors.primary, style = MaterialTheme.typography.labelMedium)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        repeat(2) { HorizontalDivider(color = colors.outlineVariant) }
+    }
+    val title = card.body.knowledgePoint.ifBlank { card.body.title }
+    if (title.isNotBlank()) Text(title, fontSize = if (wide) 28.sp else 23.sp, lineHeight = if (wide) 42.sp else 35.sp,
+        fontWeight = FontWeight.SemiBold, fontFamily = conceptHeadingFont)
+}
+
+@Composable
+internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, widePreview: Boolean,
+                             folioMode: ReadingMode? = null, toggle: () -> Unit) {
+    val folio = folioMode != null
+    var mode by rememberSaveable(card.id) { mutableStateOf(ReadingMode.TEXT) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = widePreview || maxWidth >= 700.dp
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (!folio) ReadingTools(model, card, mode, { mode = it })
+            val selected = folioMode ?: mode
             ReadingSide(model, card, false, selected, wide, folio)
             val answerLabel = if (reveal) "收起答案与错因" else "核对答案与错因"
             if (folio) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                TextButton(onClick = toggle) { Text(answerLabel) }
+                TextButton(toggle, Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+                    Text(answerLabel, Modifier.weight(1f))
+                    ShelfIcon(if (reveal) ShelfGlyph.UP else ShelfGlyph.DOWN)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             } else OutlinedButton(onClick = toggle, modifier = Modifier.fillMaxWidth()) { Text(answerLabel) }
             if (reveal) ReadingSide(model, card, true, selected, wide, folio)
         }
@@ -88,6 +144,7 @@ internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, wid
 @Composable
 private fun ReadingSide(model: StudyModel, card: Card, answer: Boolean, mode: ReadingMode, wide: Boolean, folio: Boolean) {
     val body = card.body
+    val size = model.readingSize + if (folio && wide) 2 else 0
     val images = body.pages(answer)
     val label = if (answer) "参考答案" else "题干图，点按放大"
     val sideBySide = wide && mode == ReadingMode.BOTH
@@ -109,17 +166,22 @@ private fun ReadingSide(model: StudyModel, card: Card, answer: Boolean, mode: Re
                     Box(Modifier.weight(1f)) { Photo(model, hash, label) }
                     Box(Modifier.weight(1f)) {
                         if (text == null) Text("此图尚无识别文字", style = MaterialTheme.typography.bodySmall)
-                        else ReadingMarkdown(text, model.readingSize)
+                        else ReadingMarkdown(text, size)
                     }
                 }
             } else {
                 if (mode != ReadingMode.TEXT || text == null) Photo(model, hash, label)
-                if (mode != ReadingMode.IMAGE && text != null) ReadingMarkdown(text, model.readingSize)
+                if (mode != ReadingMode.IMAGE && text != null) ReadingMarkdown(text, size)
             }
         }
         if (!answer && body.source.isNotBlank()) Text(body.source, style = MaterialTheme.typography.bodySmall)
         if (answer && images.isEmpty() && body.solution.isBlank()) Text("尚未补充答案，可对照原稿自行判断。")
     }
-    if (folio) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    if (folio) {
+        val panel = if (answer) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = .055f)).padding(16.dp) else Modifier
+        ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = conceptHeadingFont, fontSize = size.sp, lineHeight = (size + 13).sp)) {
+            Column(Modifier.fillMaxWidth().then(panel), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        }
+    }
     else Sheet(Modifier.fillMaxWidth(), content)
 }

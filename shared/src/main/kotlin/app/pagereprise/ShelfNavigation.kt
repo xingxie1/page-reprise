@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -29,54 +30,85 @@ internal fun Brand() {
 }
 
 @Composable
-private fun ShelfTabButton(model: StudyModel, tab: ShelfTab, modifier: Modifier) {
+private fun ShelfTabButton(model: StudyModel, tab: ShelfTab, modifier: Modifier, compact: Boolean, bottom: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val active = when (tab) {
         ShelfTab.HOME -> model.page == Page.HOME
         ShelfTab.BOOK -> model.page == Page.BOOK
         ShelfTab.STUDY -> model.page in listOf(Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY)
     }
-    Row(modifier.clip(shelfShape).background(if (active) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-        .clickable(enabled = !model.busy, role = Role.Tab) {
+    val tint = if (active) colors.primary else colors.onSurface
+    val click = modifier.clip(shelfShape).background(if (active && !bottom) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+        .testTag("nav-" + tab.name).clickable(enabled = !model.busy, role = Role.Tab) {
             when (tab) {
                 ShelfTab.HOME -> model.home()
                 ShelfTab.BOOK -> model.openBook(model.subject, model.focus)
                 ShelfTab.STUDY -> model.openConcepts()
             }
-        }.semantics { selected = active }.heightIn(min = 48.dp).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
-        ShelfIcon(tab.icon, Modifier.size(18.dp), colors.primary)
-        Text(tab.label, style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        }.semantics { selected = active }
+    val label: @Composable () -> Unit = {
+        ShelfIcon(tab.icon, Modifier.size(20.dp), tint)
+        Text(tab.label, fontSize = if (compact) 12.sp else 15.sp, lineHeight = 19.sp,
+            color = tint, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
     }
+    if (compact) Column(click.heightIn(min = 59.dp), verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally) { label() }
+    else Row(click.heightIn(min = 46.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp)) { label() }
 }
 
 @Composable
-internal fun ShelfRail(model: StudyModel) {
+internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.width(130.dp).fillMaxHeight().background(colors.surfaceVariant).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.height(54.dp).padding(start = 6.dp), contentAlignment = Alignment.CenterStart) { Brand() }
-        ShelfTab.entries.forEach { ShelfTabButton(model, it, Modifier.fillMaxWidth()) }
-        Spacer(Modifier.weight(1f))
-        TextButton(model::settings, enabled = !model.busy) { ShelfIcon(ShelfGlyph.SETTINGS); Spacer(Modifier.width(8.dp)); Text("设置") }
+    Column(modifier.fillMaxHeight().background(colors.surfaceVariant).testTag("main-rail")
+        .padding(horizontal = if (compact) 9.dp else 15.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.fillMaxWidth().height(64.dp).padding(start = if (compact) 0.dp else 9.dp),
+            contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart) {
+            if (compact) Image(brandIcon(), "循页", Modifier.size(35.dp)) else Brand()
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            ShelfTab.entries.forEach { ShelfTabButton(model, it, Modifier.fillMaxWidth(), compact) }
+            if (!compact && model.recentBooks.isNotEmpty()) {
+                Text("最近打开", Modifier.padding(start = 14.dp, top = 26.dp, bottom = 6.dp),
+                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                model.recentBooks.forEach { (key, focus) ->
+                    TextButton({ model.openBook(key, focus) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
+                        ShelfIcon(ShelfGlyph.BOOK, Modifier.size(17.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Text(app.pagereprise.core.Subjects.name(key), Modifier.weight(1f), color = colors.onSurface)
+                    }
+                }
+            }
+        }
+        if (!compact) Text(when {
+            model.session == null -> "本机试用"
+            model.syncing -> "正在同步"
+            model.pending > 0 -> "待上传 " + model.pending + " 项"
+            model.lastSync == 0L -> "等待同步"
+            else -> "最近同步 " + app.pagereprise.core.StudyDays.date(model.lastSync)
+        }, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        TextButton(model::settings, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
+            ShelfIcon(ShelfGlyph.SETTINGS)
+            if (!compact) { Spacer(Modifier.width(12.dp)); Text("设置", Modifier.weight(1f)) }
+            else Spacer(Modifier.semantics { contentDescription = "设置" })
+        }
     }
-    VerticalDivider(color = colors.outlineVariant)
 }
 
 @Composable
 internal fun ShelfBottomNav(model: StudyModel) {
-    val colors = MaterialTheme.colorScheme
-    HorizontalDivider(color = colors.outlineVariant)
-    Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 4.dp, vertical = 2.dp)) {
-        ShelfTab.entries.forEach { ShelfTabButton(model, it, Modifier.weight(1f)) }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(4.dp)) {
+        ShelfTab.entries.forEach { ShelfTabButton(model, it, Modifier.weight(1f), compact = true, bottom = true) }
     }
 }
 
 @Composable
 internal fun RecordButton(model: StudyModel) {
-    OutlinedButton(onClick = { model.newEditor(if (model.page == Page.BOOK) model.subject else "") },
-        modifier = Modifier.testTag("new-card"), enabled = !model.busy, shape = shelfShape,
-        contentPadding = PaddingValues(horizontal = 12.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Button(onClick = { model.newEditor(if (model.page == Page.BOOK) model.subject else "") },
+        modifier = Modifier.testTag("new-card"), enabled = !model.busy, shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp)) {
         ShelfIcon(ShelfGlyph.ADD, Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))
         Text("录入错题")

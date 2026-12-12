@@ -8,6 +8,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
 import androidx.activity.viewModels
 import app.pagereprise.core.*
 
@@ -20,7 +22,15 @@ class MainActivity : ComponentActivity() {
         val mintBars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.DKGRAY)
         enableEdgeToEdge(statusBarStyle = mintBars, navigationBarStyle = mintBars)
         savedInstanceState?.getString("currentEditor")?.let { model.resumeEditor(it, savedInstanceState.getString("editorOwner")) }
-        setContent { CompositionLocalProvider(LocalAndroidWindow provides window) { RepriseApp(model) } }
+        setContent {
+            LaunchedEffect(model.darkMode) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !model.darkMode
+                    isAppearanceLightNavigationBars = !model.darkMode
+                }
+            }
+            CompositionLocalProvider(LocalAndroidWindow provides window) { RepriseApp(model) }
+        }
         val photos = sharedImages(intent)
         initialShare = photos.takeIf { it.isNotEmpty() }?.let { digest(it.joinToString("\n").toByteArray()) }
         if (initialShare != null && initialShare != savedInstanceState?.getString("initialShare")) model.shared(photos.map { inputFile(it) })

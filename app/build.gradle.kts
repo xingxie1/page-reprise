@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "app.pagereprise"
     compileSdk = 35
+    sourceSets.getByName("main").res.srcDir(rootProject.file("shared/src/main/res"))
     defaultConfig {
         applicationId = "app.pagereprise"
         minSdk = 26

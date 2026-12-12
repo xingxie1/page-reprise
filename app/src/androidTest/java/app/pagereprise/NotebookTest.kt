@@ -135,16 +135,22 @@ class NotebookTest {
         val hasRail = screen.onAllNodesWithTag("book-directory").fetchSemanticsNodes().isEmpty()
         val searchBounds = if (hasRail) search.fetchSemanticsNode().boundsInRoot else null
         val filters = screen.onNodeWithTag("book-filters")
-        val filterBounds = filters.fetchSemanticsNode().boundsInRoot
+        val filterBounds = if (hasRail) filters.fetchSemanticsNode().boundsInRoot else null
+        fun checkFilter(label: String) {
+            if (hasRail) screen.onNodeWithTag("filter:" + label).assertIsSelected()
+            else screen.onNodeWithTag("book-directory").assertTextContains(if (label == "全部") "目录" else label)
+        }
         list.performTouchInput {
             down(Offset(width * .76f, height * .78f))
             moveTo(Offset(width * .51f, height * .78f), delayMillis = 100)
         }
         if (hasRail) assertEquals(searchBounds, search.fetchSemanticsNode().boundsInRoot)
-        assertEquals(filterBounds, filters.fetchSemanticsNode().boundsInRoot)
-        screen.onNodeWithTag("filter:已到期").assertIsSelected()
+        if (hasRail) {
+            assertEquals(filterBounds, filters.fetchSemanticsNode().boundsInRoot)
+            checkFilter("已到期")
+        }
         list.performTouchInput { cancel() }
-        screen.onNodeWithTag("filter:全部").assertIsSelected()
+        checkFilter("全部")
         fun switchBelow(left: Boolean) = list.performTouchInput {
             val y = height * .88f
             val start = Offset(width * .8f, y)
@@ -153,18 +159,22 @@ class NotebookTest {
         }
         for (filter in listOf("已到期", "已掌握", "待核对", "待核对")) {
             switchBelow(left = true)
-            screen.onNodeWithTag("filter:" + filter).assertIsSelected()
+            checkFilter(filter)
         }
         switchBelow(left = false)
-        screen.onNodeWithTag("filter:已掌握").assertIsSelected()
+        checkFilter("已掌握")
         if (!hasRail) screen.onNodeWithTag("book-directory").performClick()
         screen.onNodeWithTag("book-search").performTouchInput { swipeRight() }
         if (!hasRail) screen.onNodeWithText("返回题页").performClick()
-        screen.onNodeWithTag("filter:已掌握").assertIsSelected()
+        checkFilter("已掌握")
         screen.runOnIdle { assertTrue(model.focus) }
         screen.onNodeWithTag("choose-book:false").performClick()
-        screen.onNodeWithTag("filter:全部").assertIsSelected()
-        screen.onNodeWithText("‹ 返回").performClick()
+        checkFilter("全部")
+        if (hasRail) {
+            screen.onNodeWithTag("main-rail").assertDoesNotExist()
+            screen.onNodeWithTag("toggle-rail").performClick()
+            screen.onNodeWithTag("nav-HOME").performClick()
+        } else screen.onNodeWithContentDescription("返回").performClick()
         screen.waitUntil(10000) { model.page == Page.HOME }
         screen.onNodeWithTag("home-list").performScrollToNode(hasTestTag("book:english:true"))
         screen.onNodeWithTag("book:english:true").performTouchInput { click(center) }
@@ -247,7 +257,7 @@ class NotebookTest {
             screen.runOnIdle { model.foreground(); model.openBook("english", false) }
             screen.waitUntil(10000) { model.book.any { it.id == original.id } }
             pickInBook(title)
-            screen.onNodeWithTag("card-actions").performScrollTo().performClick()
+            screen.onNodeWithTag("card-actions").assertIsDisplayed().performClick()
             screen.onNodeWithText("删除错题").performScrollTo().performClick()
             screen.onNodeWithText("取消").performClick()
             assertTrue(model.book.any { it.id == original.id })

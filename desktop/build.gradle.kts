@@ -7,6 +7,7 @@ kotlin {
     jvmToolchain(17)
     sourceSets.main { kotlin.srcDir(rootProject.file("shared/src/main/kotlin")) }
 }
+sourceSets.main { resources.srcDir(rootProject.file("shared/src/main/res/drawable-nodpi")) }
 application { mainClass.set("app.pagereprise.DesktopKt") }
 dependencies {
     implementation(project(":core"))

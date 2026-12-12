@@ -74,7 +74,7 @@ private fun parseReading(text: String, pixels: Float, color: Int): Document {
         if ((!block && !inline) || token.length < (if (block || token.startsWith("\\")) 4 else 3)) return@replace token
         val width = if (block || token.startsWith("\\")) 2 else 1
         val tex = token.substring(width, token.length - width).trim()
-        val bitmap = if (remainingPixels > 0 && renderableFormula(tex)) formulaImage(tex, pixels, color) else null
+        val bitmap = if (remainingPixels > 0 && renderableFormula(tex)) formulaImage(tex, if (block) pixels * 1.35f else pixels, color) else null
         if (bitmap != null) remainingPixels -= bitmap.width.toLong() * bitmap.height
         val index = math.size
         math.add(MathPiece(tex, block, bitmap))
@@ -129,7 +129,7 @@ private fun ReadingBlock(node: Node, doc: Document, size: Int) {
             val only = (node.firstChild as? MarkdownText)?.takeIf { it.next == null }?.literal.orEmpty()
             val formula = marker.matchEntire(only)?.groupValues?.get(1)?.toIntOrNull()?.let(doc.math::get)
             if (formula?.block == true && formula.bitmap != null) {
-                Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).horizontalScroll(rememberScrollState()), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     val image = formula.bitmap
                     with(LocalDensity.current) { Image(image, formula.text, Modifier.size(image.width.toDp(), image.height.toDp())) }
                 }
