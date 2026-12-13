@@ -1,19 +1,25 @@
 package app.pagereprise
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.Paragraph
@@ -64,14 +70,12 @@ internal fun explicitChoiceAnswer(texts: List<String>): Char? {
     return answers.singleOrNull()
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChoiceGrid(choices: QuestionChoices, size: Int, selected: Char?, answer: Char?, revealed: Boolean, choose: (Char) -> Unit) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
         val columns = if (maxWidth >= 268.dp && choices.options.all { it.length <= 58 }) 2 else 1
-        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = columns,
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Layout(content = {
             choices.options.forEachIndexed { index, content ->
                 val letter = 'A' + index
                 val right = revealed && answer == letter
@@ -85,17 +89,18 @@ internal fun ChoiceGrid(choices: QuestionChoices, size: Int, selected: Char?, an
                 val fill = when {
                     wrong -> colors.errorContainer
                     marked -> colors.secondaryContainer
-                    else -> colors.surface.copy(alpha = .2f)
+                    else -> colors.surface.copy(alpha = .24f)
                 }
-                Surface(Modifier.weight(1f).fillMaxRowHeight().heightIn(min = 52.dp).clip(actionShape).testTag("choice-$letter")
+                Box(Modifier.clip(actionShape).background(fill)
+                    .border(1.dp, if (marked) color else colors.outlineVariant, actionShape).testTag("choice-$letter")
                     .semantics {
+                        contentDescription = "$letter  " + content.replace("$", "")
                         if (right) stateDescription = "正确答案"
                         else if (wrong) stateDescription = "已选，答案不符"
-                    }.selectable(selected == letter, enabled = !revealed, role = Role.RadioButton) { choose(letter) },
-                    shape = actionShape, border = BorderStroke(1.dp, if (marked) color else colors.outlineVariant), color = fill,
-                    contentColor = if (marked) color else colors.onSurface) {
-                    Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    }.selectable(selected == letter, enabled = !revealed, role = Role.RadioButton) { choose(letter) })
+                CompositionLocalProvider(LocalContentColor provides if (marked) color else colors.onSurface) {
+                    Row(Modifier.clearAndSetSemantics { }.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(letter.toString(), color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         Box(Modifier.weight(1f)) { ReadingMarkdown(content, size) }
                         Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
@@ -103,6 +108,28 @@ internal fun ChoiceGrid(choices: QuestionChoices, size: Int, selected: Char?, an
                                 ShelfIcon(if (wrong) ShelfGlyph.CLOSE else ShelfGlyph.CHECK, Modifier.size(14.dp), color)
                         }
                     }
+                }
+            }
+        }) { measurables, constraints ->
+            val gap = 10.dp.roundToPx()
+            val minimum = 52.dp.roundToPx()
+            val width = constraints.maxWidth
+            val cellWidth = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
+            val copies = measurables.filterIndexed { index, _ -> index % 2 == 1 }
+                .map { it.measure(Constraints.fixedWidth(cellWidth)) }
+            val rowHeights = copies.chunked(columns).map { row -> maxOf(minimum, row.maxOf { it.height }) }
+            val buttons = measurables.filterIndexed { index, _ -> index % 2 == 0 }
+                .mapIndexed { index, button -> button.measure(Constraints.fixed(cellWidth, rowHeights[index / columns])) }
+            layout(width, rowHeights.sum() + gap * (rowHeights.size - 1)) {
+                var top = 0
+                rowHeights.forEachIndexed { row, height ->
+                    repeat(columns) { column ->
+                        val index = row * columns + column
+                        val start = column * (cellWidth + gap)
+                        buttons[index].placeRelative(start, top)
+                        copies[index].placeRelative(start, top + (height - copies[index].height) / 2)
+                    }
+                    top += height + gap
                 }
             }
         }
