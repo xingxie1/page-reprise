@@ -13,6 +13,7 @@ import androidx.core.view.WindowCompat
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.abs
 
 class AppearanceTest {
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
@@ -57,8 +58,13 @@ class AppearanceTest {
                 if (night) toggle.assertIsOn() else toggle.assertIsOff()
                 screen.runOnIdle { model.home() }
                 val hero = screen.onNodeWithTag("open-today").captureToImage().toPixelMap()
-                val expected = if (night) Color.rgb(34, 41, 66) else Color.rgb(230, 241, 235)
-                assertTrue((16 until hero.height - 16 step 4).count { y -> hero[hero.width / 7, y].toArgb() == expected } > 5)
+                val expected = (if (night) nightColors else mintColors).primaryContainer.toArgb()
+                val samples = (1..7).map { index -> hero[hero.width / 30, hero.height * index / 8].toArgb() }
+                assertTrue("Landscape should use the selected palette", samples.count { tint ->
+                    abs(Color.red(tint) - Color.red(expected)) <= 6 && abs(Color.green(tint) - Color.green(expected)) <= 6 &&
+                        abs(Color.blue(tint) - Color.blue(expected)) <= 6
+                } >= 5)
+                assertTrue("The right side should contain the landscape", hero[hero.width * 9 / 10, hero.height / 2].toArgb() !in samples)
                 screen.runOnIdle {
                     val window = screen.activity.window
                     val bars = WindowCompat.getInsetsController(window, window.decorView)

@@ -255,8 +255,8 @@ private fun WeeklyReview(model: StudyModel) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp).drawBehind {
                 val baseline = (size.height - 25.dp.toPx()).coerceAtLeast(0f)
                 for (guide in 0..3) {
-                    val y = baseline * guide / 3
-                    drawLine(colors.outlineVariant, Offset(4.dp.toPx(), y), Offset(size.width - 4.dp.toPx(), y), 1.dp.toPx())
+                    val guideY = baseline * guide / 3
+                    drawLine(colors.outlineVariant, Offset(4.dp.toPx(), guideY), Offset(size.width - 4.dp.toPx(), guideY), 1.dp.toPx())
                 }
             }, verticalAlignment = Alignment.Bottom) {
                 counts.forEachIndexed { index, count ->

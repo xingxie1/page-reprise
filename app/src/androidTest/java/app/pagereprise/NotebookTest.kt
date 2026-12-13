@@ -264,6 +264,7 @@ class NotebookTest {
             screen.onNodeWithText("删除错题").performScrollTo().performClick()
             screen.onNodeWithText("取消").performClick()
             assertTrue(model.book.any { it.id == original.id })
+            screen.onNodeWithTag("card-actions").performClick()
             screen.onNodeWithText("删除错题").performScrollTo().performClick()
             screen.onNodeWithText("移入回收站").performClick()
             screen.waitUntil(10000) { model.page == Page.BOOK && model.discarded.any { it.id == original.id } }
