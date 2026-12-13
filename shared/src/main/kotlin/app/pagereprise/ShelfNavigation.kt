@@ -2,7 +2,6 @@ package app.pagereprise
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,14 +17,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private enum class ShelfTab(val label: String, val icon: ShelfGlyph) {
-    HOME("首页", ShelfGlyph.HOME), BOOK("错题本", ShelfGlyph.BOOK), STUDY("知识点", ShelfGlyph.CARDS)
+    HOME("首页", ShelfGlyph.HOME), BOOK("错题本", ShelfGlyph.BOOK), STUDY("知识点", ShelfGlyph.LAYERS)
 }
 
 @Composable
 internal fun Brand() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Image(brandIcon(), null, Modifier.size(32.dp))
-        Text("循页", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Image(brandIcon(), null, Modifier.size(35.dp))
+        Text("循页", fontSize = 23.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -39,8 +38,8 @@ private fun ShelfTabButton(model: StudyModel, tab: ShelfTab, modifier: Modifier,
         ShelfTab.STUDY -> model.page in listOf(Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY) ||
             (model.page == Page.EDITOR && model.editor.concept)
     }
-    val tint = if (active) colors.primary else colors.onSurface
-    val click = modifier.clip(shelfShape).background(if (active && !bottom) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+    val tint = if (active) colors.primary else colors.onSurfaceVariant
+    val click = modifier.clip(actionShape).background(if (active && !bottom) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
         .testTag("nav-" + tab.name).clickable(enabled = !model.busy, role = Role.Tab) {
             navigate {
                 when (tab) {
@@ -67,7 +66,7 @@ internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier, 
     Column(modifier.fillMaxHeight().background(colors.surfaceVariant).testTag("main-rail")
         .padding(horizontal = if (compact) 9.dp else 15.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.fillMaxWidth().height(64.dp).padding(start = if (compact) 0.dp else 9.dp),
+        Box(Modifier.fillMaxWidth().height(if (compact) 60.dp else 74.dp).padding(start = if (compact) 0.dp else 9.dp),
             contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart) {
             if (compact) Image(brandIcon(), "循页", Modifier.size(35.dp)) else Brand()
         }
@@ -77,26 +76,43 @@ internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier, 
                 Text("最近打开", Modifier.padding(start = 14.dp, top = 26.dp, bottom = 6.dp),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 model.recentBooks.forEach { (key, focus) ->
-                    TextButton({ navigate { model.openBook(key, focus) } }, Modifier.fillMaxWidth(), enabled = !model.busy) {
-                        ShelfIcon(ShelfGlyph.BOOK, Modifier.size(17.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Text(app.pagereprise.core.Subjects.name(key), Modifier.weight(1f), color = colors.onSurface)
+                    TextButton({ navigate { model.openBook(key, focus) } }, Modifier.fillMaxWidth(), enabled = !model.busy, shape = actionShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        SubjectMark(key, small = true)
+                        Spacer(Modifier.width(12.dp))
+                        Text(app.pagereprise.core.Subjects.name(key), Modifier.weight(1f), color = colors.onSurfaceVariant)
                     }
                 }
             }
         }
-        if (!compact) Text(when {
+        val syncStatus = when {
             model.session == null -> "本机试用"
             model.syncing -> "正在同步"
-            model.pending > 0 -> "待上传 " + model.pending + " 项"
+            model.pending > 0 -> "待上传 ${model.pending} 项"
             model.lastSync == 0L -> "等待同步"
-            else -> "最近同步 " + app.pagereprise.core.StudyDays.date(model.lastSync)
-        }, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        TextButton({ navigate(model::settings) }, enabled = !model.busy, modifier = Modifier.fillMaxWidth().semantics {
-            if (compact) contentDescription = "设置"
-        }) {
-            ShelfIcon(ShelfGlyph.SETTINGS)
-            if (!compact) { Spacer(Modifier.width(12.dp)); Text("设置", Modifier.weight(1f)) }
+            else -> "已同步"
+        }
+        if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            ShelfIcon(ShelfGlyph.CLOUD, Modifier.size(17.dp), colors.onSurfaceVariant)
+            Text(syncStatus, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ navigate(model::settings) }, Modifier.weight(1f).semantics {
+                if (compact) contentDescription = "设置"
+            }, enabled = !model.busy, shape = actionShape, colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) {
+                ShelfIcon(ShelfGlyph.SETTINGS, Modifier.size(18.dp))
+                if (!compact) {
+                    Spacer(Modifier.width(10.dp))
+                    Text("设置", Modifier.weight(1f))
+                }
+            }
+            if (!compact) IconButton({ model.changeDarkMode(!model.darkMode) }, Modifier.size(44.dp).semantics {
+                contentDescription = if (model.darkMode) "切换浅色" else "切换深色"
+            }) {
+                ShelfIcon(if (model.darkMode) ShelfGlyph.SUN else ShelfGlyph.MOON, Modifier.size(18.dp), colors.onSurfaceVariant)
+            }
         }
     }
 }
@@ -112,7 +128,7 @@ internal fun ShelfBottomNav(model: StudyModel) {
 @Composable
 internal fun RecordButton(model: StudyModel) {
     Button(onClick = { model.newEditor(if (model.page == Page.BOOK) model.subject else "") },
-        modifier = Modifier.testTag("new-card"), enabled = !model.busy, shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.testTag("new-card").heightIn(min = 42.dp), enabled = !model.busy, shape = actionShape,
         contentPadding = PaddingValues(horizontal = 14.dp)) {
         ShelfIcon(ShelfGlyph.ADD, Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))

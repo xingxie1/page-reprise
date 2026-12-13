@@ -64,14 +64,14 @@ internal fun SlidingTabs(labels: List<String>, selected: Int, turn: PageTurn, de
         }
     }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { index, label ->
-            val tab = if (underline) Modifier.weight(1f) else Modifier.widthIn(min = 60.dp)
+            val tab = if (underline) Modifier.weight(1f) else Modifier.widthIn(min = 59.dp)
             Box(tab.heightIn(min = 48.dp).selectable(index == active, role = Role.Tab) { onSelect(index) }
                 .testTag(tag(index)).onPlaced { item ->
                     val pos = item.positionInParent()
                     val inset = ((item.size.height - nominalHeight) / 2f).coerceIn(0f, nominalHeight / 4f)
                     bounds[index] = Rect(pos.x, pos.y + inset, pos.x + item.size.width, pos.y + item.size.height - inset)
                 }, contentAlignment = Alignment.Center) {
-                Text(label, Modifier.padding(horizontal = if (underline) 0.dp else 8.dp),
+                Text(label, Modifier.padding(horizontal = if (underline) 0.dp else 5.dp),
                     color = if (active == index) colors.primary else colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge)
             }

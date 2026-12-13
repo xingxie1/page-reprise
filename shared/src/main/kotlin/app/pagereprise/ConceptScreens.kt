@@ -3,11 +3,9 @@ package app.pagereprise
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,17 +51,19 @@ internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean, state: Co
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
+        val indexWidth = (maxWidth * .31f).coerceIn(225.dp, 320.dp)
         Column(Modifier.fillMaxSize()) {
             ConceptToolbar(model, wide, libraryOnly, rail, item, onRules = { rules = true })
             HorizontalDivider(color = colors.outlineVariant)
             if (libraryOnly) ConceptLibrary(model, rows, state)
             else Row(Modifier.fillMaxSize()) {
                 if (wide) {
-                    ConceptIndex(model, rows, Modifier.fillMaxWidth(.30f).fillMaxHeight().background(colors.surfaceContainerLow), state.directory)
+                    ConceptIndex(model, rows, Modifier.width(indexWidth)
+                        .fillMaxHeight().background(colors.surfaceContainerLow), state.directory)
                     VerticalDivider(color = colors.outlineVariant)
                 }
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                    Surface(Modifier.widthIn(max = 860.dp).fillMaxSize().testTag("concept-study-card"),
+                    Surface(Modifier.fillMaxSize().testTag("concept-study-card"),
                         color = colors.background, contentColor = colors.onSurface) {
                         if (item != null && draw != null) key(draw.id) { ConceptReview(model, draw, item, wide, eligible, state) }
                         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -71,9 +71,8 @@ internal fun ConceptWorkspace(model: StudyModel, libraryOnly: Boolean, state: Co
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             when {
                                 !model.ready || eligible -> Text("正在准备知识点…")
-                                rows.isEmpty() -> {
-                                    Text("这里还没有知识点", style = MaterialTheme.typography.titleMedium)
-                                    Button({ model.newConcept() }, Modifier.testTag("empty-add-concept"), enabled = !model.busy) { Text("添加第一条") }
+                                rows.isEmpty() -> EmptyShelf(ShelfGlyph.LAYERS, "这里还没有知识点", "可以换个科目，或添加第一条。") {
+                                    Button({ model.newConcept() }, Modifier.testTag("empty-add-concept"), enabled = !model.busy, shape = actionShape) { Text("添加第一条") }
                                 }
                                 else -> {
                                     Text("这个范围的知识点需要核对")
@@ -100,8 +99,8 @@ private fun ConceptToolbar(model: StudyModel, wide: Boolean, libraryOnly: Boolea
     val scopeLabel = scope?.let(Subjects::name) ?: "全部科目"
     val choose: (String) -> Unit = { model.selectConceptSubject(it.ifEmpty { null }) }
     var menu by remember { mutableStateOf(RecallMenu.CLOSED) }
-    Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 68.dp else 58.dp)
-        .padding(horizontal = if (rail) 24.dp else 6.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 74.dp else 58.dp)
+        .padding(horizontal = if (rail) 34.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 4.dp)) {
         if (libraryOnly) TextButton(model::back, enabled = !model.busy) { Text("‹ 返回") }
         else if (!rail) IconButton(model::back, Modifier.size(48.dp).semantics { contentDescription = "返回" }, enabled = !model.busy) {
@@ -110,37 +109,42 @@ private fun ConceptToolbar(model: StudyModel, wide: Boolean, libraryOnly: Boolea
         Text(if (libraryOnly) "知识点库" else "知识点复习", fontWeight = FontWeight.Bold,
             fontSize = if (wide) 20.sp else 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!libraryOnly) {
-            VerticalDivider(Modifier.padding(horizontal = 5.dp).height(21.dp), color = colors.outlineVariant)
+            VerticalDivider(Modifier.padding(horizontal = if (wide) 3.dp else 1.dp).height(20.dp), color = colors.outlineVariant)
             SubjectPicker(model.selectable, scope, "concept-scope", choose, allSubjects = true,
                 modifier = Modifier.weight(1f), small = !wide)
         } else Spacer(Modifier.weight(1f))
         if (wide && !libraryOnly) TextButton(model::openConceptLibrary, Modifier.testTag("open-library")) {
-            ShelfIcon(ShelfGlyph.BOOK, Modifier.size(17.dp))
+            ShelfIcon(ShelfGlyph.LIBRARY, Modifier.size(17.dp))
             Spacer(Modifier.width(8.dp))
             Text("知识点库")
         }
         if (wide || libraryOnly) Button({ model.newConcept() }, Modifier.testTag("new-concept"), enabled = !model.busy,
-            shape = shelfShape, contentPadding = PaddingValues(horizontal = 14.dp)) {
+            shape = actionShape, contentPadding = PaddingValues(horizontal = 14.dp)) {
             ShelfIcon(ShelfGlyph.ADD, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("添加知识点")
         }
         if (!libraryOnly) {
-            if (wide) IconButton(onRules, Modifier.semantics { contentDescription = "抽取规则" }) { ShelfIcon(ShelfGlyph.MORE) }
-            else Box {
+            Box {
                 IconButton({ menu = RecallMenu.ACTIONS }, Modifier.size(48.dp).testTag("concept-more")
                     .semantics { contentDescription = "更多复习操作" }) { ShelfIcon(ShelfGlyph.MORE) }
-                DropdownMenu(menu == RecallMenu.ACTIONS, { menu = RecallMenu.CLOSED }, shape = shelfShape, containerColor = colors.surface) {
-                    DropdownMenuItem(text = { Text("复习范围 · " + scopeLabel) },
+                ShelfMenu(menu == RecallMenu.ACTIONS, { menu = RecallMenu.CLOSED }) {
+                    if (!wide) DropdownMenuItem(text = { Text("复习范围 · " + scopeLabel) },
+                        leadingIcon = { ShelfIcon(ShelfGlyph.LAYERS) },
                         onClick = { menu = RecallMenu.SUBJECTS })
-                    if (current != null && model.conceptDraw?.remembered == null && !current.conflict)
+                    if (!wide && current != null && model.conceptDraw?.remembered == null && !current.conflict)
                         DropdownMenuItem(text = { Text("跳过这条") }, enabled = !model.busy,
+                            leadingIcon = { ShelfIcon(ShelfGlyph.NEXT) },
                             onClick = { menu = RecallMenu.CLOSED; model.drawConcept() })
-                    HorizontalDivider(color = colors.outlineVariant)
-                    DropdownMenuItem(text = { Text("知识点库") }, modifier = Modifier.testTag("open-library"),
+                    if (!wide) HorizontalDivider(color = colors.outlineVariant)
+                    if (!wide) DropdownMenuItem(text = { Text("知识点库") }, modifier = Modifier.testTag("open-library"),
+                        leadingIcon = { ShelfIcon(ShelfGlyph.LIBRARY) },
                         onClick = { menu = RecallMenu.CLOSED; model.openConceptLibrary() })
-                    DropdownMenuItem(text = { Text("添加知识点") }, modifier = Modifier.testTag("new-concept"), enabled = !model.busy,
+                    if (!wide) DropdownMenuItem(text = { Text("添加知识点") }, modifier = Modifier.testTag("new-concept"), enabled = !model.busy,
+                        leadingIcon = { ShelfIcon(ShelfGlyph.ADD) },
                         onClick = { menu = RecallMenu.CLOSED; model.newConcept() })
+                    if (current != null) DropdownMenuItem(text = { Text("查看知识点详情") }, enabled = !model.busy,
+                        leadingIcon = { ShelfIcon(ShelfGlyph.FILE) }, onClick = { menu = RecallMenu.CLOSED; model.showConcept(current) })
                     DropdownMenuItem(text = { Text("抽取规则") }, onClick = { menu = RecallMenu.CLOSED; onRules() })
                 }
                 SubjectMenu(model.selectable, scope, "concept-scope", true, menu == RecallMenu.SUBJECTS,
@@ -156,13 +160,13 @@ private fun ConceptReview(model: StudyModel, draw: ConceptDraw, item: Concept, w
     val stale = item.conflict || item.version.id != draw.version
     val hasContent = item.body.solution.isNotBlank() || item.body.pictures.isNotEmpty()
     val shown = model.conceptRevealed || item.cue.isBlank() || !hasContent || draw.remembered != null
-    val side = if (wide) 36.dp else 22.dp
+    val side = if (wide) 38.dp else 24.dp
     val center = !shown && !stale
     Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             val height = maxHeight
-            Column(Modifier.fillMaxWidth().verticalScroll(state.paper).heightIn(min = height)
-                .padding(horizontal = side).padding(top = 26.dp, bottom = if (center) 60.dp else 26.dp),
+            Column(Modifier.widthIn(max = 745.dp).fillMaxWidth().verticalScroll(state.paper).heightIn(min = height)
+                .padding(horizontal = side).padding(top = if (wide && !center) 40.dp else 26.dp, bottom = if (center) 74.dp else 26.dp),
                 horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(18.dp, if (center) Alignment.CenterVertically else Alignment.Top)) {
                 val subject = Subjects.name(item.subject)
@@ -176,42 +180,51 @@ private fun ConceptReview(model: StudyModel, draw: ConceptDraw, item: Concept, w
                     if (center) HorizontalDivider(Modifier.width(20.dp), color = colors.primary)
                 }
                 if (item.cue.isNotBlank()) Text(item.cue, Modifier.testTag("recall-prompt"),
-                    fontSize = if (wide) 31.sp else 26.sp, lineHeight = if (wide) 49.sp else 41.sp,
+                    fontSize = if (wide) (if (center) 31 else 27).sp else (if (center) 25 else 22).sp,
+                    lineHeight = if (wide) 48.sp else 38.sp,
                     fontFamily = conceptHeadingFont, fontWeight = FontWeight.SemiBold,
                     textAlign = if (center) TextAlign.Center else TextAlign.Start)
                 if (stale) Text("知识点内容已更新，请重新抽取。", color = colors.onSurfaceVariant)
-                else if (shown) ConceptContent(model, item.body, showSource = false, mode = state.originals)
+                else if (shown) {
+                    if (item.cue.isNotBlank()) HorizontalDivider(color = colors.outlineVariant)
+                    ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = conceptHeadingFont)) {
+                        ConceptContent(model, item.body, showSource = false, mode = state.originals)
+                    }
+                }
             }
         }
         if (wide) HorizontalDivider(color = colors.outlineVariant)
-        Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            val action = (if (wide) Modifier.widthIn(min = 116.dp) else Modifier.weight(1f)).heightIn(min = 52.dp)
-            when {
-                stale || draw.remembered != null -> {
-                    if (draw.remembered != null) Text(if (draw.remembered) "已记住" else "已忘记",
-                        style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                    if (eligible) Button(model::drawConcept, action.testTag("concept-draw"),
-                        enabled = !model.busy, shape = shelfShape) { Text("再抽一条") }
-                    else TextButton(model::openConceptLibrary) { Text("去知识点库核对") }
-                }
-                center -> Button(model::revealConcept, if (wide) action.widthIn(min = 204.dp) else action, shape = shelfShape) {
-                    Text("显示内容", fontSize = 16.sp)
-                    Spacer(Modifier.width(8.dp))
-                    ShelfIcon(ShelfGlyph.DOWN)
-                }
-                else -> {
-                    Button({ model.rateConcept(draw, false, advance = !wide) }, action,
-                        enabled = !model.busy, shape = shelfShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.tertiaryContainer, contentColor = colors.tertiary)) {
-                        Text("忘记", fontSize = 16.sp)
+        Box(Modifier.fillMaxWidth().padding(horizontal = if (wide) 22.dp else side, vertical = if (wide) 14.dp else 22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(end = if (wide) 42.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                val action = (if (wide) Modifier.widthIn(min = 132.dp) else Modifier.weight(1f)).heightIn(min = 48.dp)
+                when {
+                    stale || draw.remembered != null -> {
+                        if (draw.remembered != null) Text(if (draw.remembered) "已记住" else "已忘记",
+                            style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                        if (eligible) Button(model::drawConcept, action.testTag("concept-draw"),
+                            enabled = !model.busy, shape = actionShape) { Text("再抽一条") }
+                        else TextButton(model::openConceptLibrary) { Text("去知识点库核对") }
                     }
-                    Button({ model.rateConcept(draw, true, advance = !wide) }, action, enabled = !model.busy, shape = shelfShape) {
-                        ShelfIcon(ShelfGlyph.CHECK); Spacer(Modifier.width(7.dp)); Text("记住", fontSize = 16.sp)
+                    center -> Button(model::revealConcept, if (wide) action.widthIn(min = 236.dp) else action, shape = actionShape) {
+                        Text("显示内容", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        ShelfIcon(ShelfGlyph.DOWN)
+                    }
+                    else -> {
+                        Button({ model.rateConcept(draw, false, advance = !wide) }, action,
+                            enabled = !model.busy, shape = actionShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.errorContainer, contentColor = colors.error)) {
+                            Text("忘记", fontSize = 16.sp)
+                        }
+                        Button({ model.rateConcept(draw, true, advance = !wide) }, action, enabled = !model.busy, shape = actionShape) {
+                            ShelfIcon(ShelfGlyph.CHECK); Spacer(Modifier.width(7.dp)); Text("记住", fontSize = 16.sp)
+                        }
                     }
                 }
             }
-            if (wide && !stale && draw.remembered == null) TextButton(model::drawConcept, enabled = !model.busy) { Text("跳过") }
+            if (wide && !stale && draw.remembered == null) TextButton(model::drawConcept, Modifier.align(Alignment.CenterEnd),
+                enabled = !model.busy) { Text("跳过") }
         }
     }
 }

@@ -1,5 +1,7 @@
 package app.pagereprise
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -19,6 +21,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -41,8 +44,8 @@ internal fun EditorToolbar(model: StudyModel, back: () -> Unit) {
         (editor.body.title.isNotBlank() || editor.body.pictures.isNotEmpty())
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 700.dp
-        Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 68.dp else 58.dp)
-            .padding(start = if (wide) 20.dp else 4.dp, end = if (wide) 24.dp else 10.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 74.dp else 60.dp)
+            .padding(start = if (wide) 16.dp else 4.dp, end = if (wide) 34.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 4.dp)) {
             IconButton(back, Modifier.semantics { contentDescription = "返回" }, enabled = !model.busy) {
                 ShelfIcon(ShelfGlyph.BACK)
@@ -53,8 +56,8 @@ internal fun EditorToolbar(model: StudyModel, back: () -> Unit) {
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
                 Text("暂存草稿")
             }
-            Button({ model.saveCard() }, Modifier.testTag("save-card"), enabled = canSave,
-                shape = RoundedCornerShape(9.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+            Button({ model.saveCard() }, Modifier.heightIn(min = 42.dp).testTag("save-card"), enabled = canSave,
+                shape = actionShape, contentPadding = PaddingValues(horizontal = 15.dp)) {
                 Text("保存")
             }
         }
@@ -65,13 +68,14 @@ internal fun EditorToolbar(model: StudyModel, back: () -> Unit) {
 @Composable
 internal fun EditorReadingSwitch(enabled: Boolean, tag: String, change: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val track by animateColorAsState(if (enabled) colors.primary else colors.outline)
+    val offset by animateDpAsState(if (enabled) 16.dp else 0.dp)
     Row(Modifier.clip(shelfShape).testTag(tag).toggleable(enabled, role = Role.Switch, onValueChange = change)
         .heightIn(min = 48.dp).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("图片转文字", style = MaterialTheme.typography.bodyMedium)
-        Box(Modifier.size(38.dp, 22.dp).background(if (enabled) colors.primary else colors.outline, CircleShape).padding(3.dp),
-            contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(16.dp).background(colors.onPrimary, CircleShape))
+        Box(Modifier.size(38.dp, 22.dp).background(track, CircleShape).padding(3.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.offset(x = offset).size(16.dp).background(if (enabled) colors.onPrimary else colors.surface, CircleShape))
         }
     }
 }
@@ -120,7 +124,7 @@ internal fun EditorScreen(model: StudyModel) {
         Column(Modifier.widthIn(max = 1180.dp).fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = side, vertical = if (split) 24.dp else 12.dp), verticalArrangement = gap) {
             if (split) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = gap) { prompt() }
                     Column(Modifier.weight(1f), verticalArrangement = gap) { solution() }
                 }
@@ -156,29 +160,38 @@ private fun EditorImages(model: StudyModel, answers: Boolean, split: Boolean, he
     }
     fun remove(index: Int) = update(images.toMutableList().apply { removeAt(index) })
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (split) 14.dp else 8.dp)) {
-        Row(heading.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(heading.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (images.size < 16) CaptureTools(model, answers)
-            if (images.size == 1) TextButton({ remove(0) }, enabled = !model.busy) { Text("移除") }
+            if (images.size == 1) TextButton({ remove(0) }, enabled = !model.busy, shape = actionShape) {
+                ShelfIcon(ShelfGlyph.CLOSE, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("移除")
+            }
             else TextButton(pick, Modifier.testTag(if (answers) "import-answer" else "import-prompt")
-                .semantics { contentDescription = "导入" + label }, enabled = canAdd) {
+                .semantics { contentDescription = "导入" + label }, enabled = canAdd, shape = actionShape,
+                contentPadding = PaddingValues(horizontal = 9.dp)) {
                 ShelfIcon(ShelfGlyph.IMAGE_ADD, Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("导入")
             }
         }
         if (images.isEmpty()) {
-            Column(Modifier.fillMaxWidth().heightIn(min = if (split) 155.dp else 114.dp)
-                .clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainer)
+            Column(Modifier.fillMaxWidth().heightIn(min = if (split) 181.dp else 124.dp)
+                .clip(RoundedCornerShape(14.dp)).background(colors.surfaceContainerLow)
                 .drawBehind {
                     val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
-                    drawRoundRect(colors.outlineVariant, cornerRadius = CornerRadius(10.dp.toPx()),
+                    drawRoundRect(lerp(colors.outlineVariant, colors.primary, .37f), cornerRadius = CornerRadius(14.dp.toPx()),
                         style = Stroke(2.dp.toPx(), pathEffect = dash))
                 }.clickable(enabled = canAdd, role = Role.Button, onClick = pick),
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                ShelfIcon(ShelfGlyph.IMAGE_ADD, Modifier.size(22.dp), colors.primary)
+                Box(Modifier.size(44.dp, 42.dp).background(colors.surface, actionShape)
+                    .border(1.dp, colors.outlineVariant, actionShape), contentAlignment = Alignment.Center) {
+                    ShelfIcon(ShelfGlyph.IMAGE_ADD, Modifier.size(22.dp), colors.primary)
+                }
                 Text("添加" + label, color = colors.primary, style = MaterialTheme.typography.bodyMedium)
+                Text("可选择多张图片", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         images.forEachIndexed { index, hash ->
@@ -246,14 +259,14 @@ private fun EditorSolution(model: StudyModel) {
 private fun EditorField(label: String, hint: String, value: String, tag: String, lines: Int = 1,
                         singleLine: Boolean = false, change: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(9.dp)
+    val shape = actionShape
     val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, color = colors.onSurface)
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         BasicTextField(value, change, Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label }
             .onFocusChanged { focused = it.isFocused }.background(colors.surfaceContainerLow, shape)
-            .border(1.dp, if (focused) colors.primary else colors.outlineVariant, shape),
+            .border(if (focused) 2.dp else 1.dp, if (focused) colors.primary else colors.outlineVariant, shape),
             textStyle = style, cursorBrush = SolidColor(colors.primary), singleLine = singleLine, minLines = lines,
             decorationBox = { input ->
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {

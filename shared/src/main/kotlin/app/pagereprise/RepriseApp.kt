@@ -15,17 +15,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.pagereprise.core.*
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @Composable
 fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) {
@@ -36,6 +29,9 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         val conceptLibrary = model.page == Page.CONCEPT_LIBRARY
         val conceptState = rememberConceptPageState(model)
         val snacks = remember { SnackbarHostState() }
+        var search by rememberSaveable(model.owner) { mutableStateOf(false) }
+        val canSearch = model.page == Page.HOME && model.ready && !model.busy && model.viewedPhoto == null
+        PlatformSearchShortcut(canSearch && !search) { search = true }
         val bookTurn = rememberPageTurn { if (model.page == Page.BOOK) model.openBook(model.subject, it == 1) }
         DisposableEffect(model.page, model.subject) { onDispose { bookTurn.reset() } }
         val book = model.page == Page.BOOK
@@ -84,13 +80,17 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                         } else if (rail) ShelfRail(model, compact, Modifier.width(railWidth), guardEditor)
                         Column(Modifier.weight(1f)) {
                             if (editing) EditorToolbar(model, navigateBack)
-                            else if (!study && !conceptLibrary && !book) {
-                                Row(Modifier.fillMaxWidth().height(if (rail) 72.dp else 58.dp)
-                                    .padding(horizontal = if (rail) 28.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            else if (!study && !conceptLibrary && !book && model.page != Page.REVIEW) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = if (rail) 78.dp else 58.dp)
+                                    .padding(horizontal = if (rail) 34.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (model.page != Page.HOME) TextButton(onClick = navigateBack, enabled = !model.busy) { Text("‹ 返回") }
                                     else if (!rail) Brand()
                                     else DashboardTitle(model, true)
                                     Spacer(Modifier.weight(1f))
+                                    if (model.page == Page.HOME) IconButton({ search = true }, Modifier.testTag("open-search")
+                                        .semantics { contentDescription = "搜索错题与知识点" }, enabled = canSearch) {
+                                        ShelfIcon(ShelfGlyph.SEARCH, Modifier.size(21.dp), colors.onSurfaceVariant)
+                                    }
                                     if (model.page == Page.HOME && !rail) IconButton(onClick = model::settings, modifier = Modifier.semantics { contentDescription = "设置" }) {
                                         ShelfIcon(ShelfGlyph.SETTINGS)
                                     }
@@ -100,7 +100,6 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                         Page.CONCEPT_DETAIL -> "知识点详情"
                                         Page.CONCEPT_TRASH -> "知识点回收站"
                                         Page.TODAY -> "今日复习"
-                                        Page.REVIEW -> if (model.manual) "手动抽练 · 不改变排期" else "到期复习"
                                         Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
                                         else -> Subjects.name(model.subject) + if (model.focus) " · 重点错题本" else " · 普通错题本"
                                     }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
@@ -140,6 +139,8 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
             model.viewedPhoto?.let { photo -> FullScreenPhoto(model, photo) }
         }
         UpdateHost(model)
+        if (search && model.page == Page.HOME && model.viewedPhoto == null) LibrarySearch(model) { search = false }
+        LaunchedEffect(model.page) { if (model.page != Page.HOME) search = false }
         if (model.updates?.installing == true) AlertDialog(onDismissRequest = {}, title = { Text("正在安装更新") },
             text = { Text("请等待系统完成安装。") }, confirmButton = {})
         leave?.let { destination ->
@@ -178,18 +179,31 @@ internal fun Sheet(modifier: Modifier = Modifier, content: @Composable ColumnSco
 @Composable
 private fun TodayScreen(model: StudyModel, list: LazyListState) {
     val due = model.dueCards
-    LazyColumn(Modifier.fillMaxSize().testTag("today-list"), state = list,
-        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Heading("今天要复习的题", if (model.waitingForLibrary) "正在等候题库数据" else "共 " + due.size + " 题 · 按录入时间从早到晚")
-        }
-        if (due.isEmpty() && !model.waitingForLibrary) item { Text("今天的复习已完成") }
-        items(due, key = { it.id }) { card ->
-            Sheet(Modifier.fillMaxWidth().testTag("today-" + card.id).clickable { model.reviewToday(card) }) {
-                Text(card.label, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                Text(Subjects.name(card.subject) + (if (card.plan.focus) " · 永久重点" else " · 普通") +
-                    " · " + card.plan.due + (if (card.plan.due!!.isBefore(model.today)) " 到期（逾期）" else " 到期"),
-                    style = MaterialTheme.typography.bodySmall)
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 760.dp).fillMaxSize().padding(horizontal = 18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("今日清单", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (model.waitingForLibrary) "正在等候题库数据" else "共 ${due.size} 题 · 按录入时间",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                if (due.isNotEmpty()) Button(model::startToday, enabled = !model.busy, shape = actionShape) {
+                    Text("开始复习")
+                    Spacer(Modifier.width(8.dp))
+                    ShelfIcon(ShelfGlyph.ARROW, Modifier.size(16.dp))
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            if (due.isEmpty() && !model.waitingForLibrary) EmptyShelf(ShelfGlyph.DONE, "今天的复习已完成")
+            else LazyColumn(Modifier.fillMaxSize().testTag("today-list"), state = list,
+                contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                items(due, key = { it.id }) { card ->
+                    QuestionRow(card, model.today, Modifier.testTag("today-" + card.id), mixed = true, enabled = !model.busy) {
+                        model.reviewToday(card)
+                    }
+                }
             }
         }
     }

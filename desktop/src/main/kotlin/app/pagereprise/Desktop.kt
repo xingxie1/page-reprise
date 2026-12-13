@@ -36,7 +36,11 @@ private fun dataDirectory() = File(requireNotNull(System.getenv("LOCALAPPDATA"))
 internal fun brandIcon() = painterResource("study_icon.png")
 
 @Composable
-internal fun shelfArt(night: Boolean) = painterResource(if (night) "study_night.png" else "study_day.png")
+internal fun shelfArt(night: Boolean, compact: Boolean) = painterResource(
+    (if (night) "study_night" else "study_day") + (if (compact) "_compact.png" else ".png"))
+
+@Composable
+internal fun boatArt() = painterResource("study_boat.png")
 
 @Composable
 internal fun recallArt() = painterResource("study_cards.png")
@@ -48,7 +52,7 @@ private fun titleBar(window: java.awt.Window, night: Boolean) {
         val handle = Native.getWindowPointer(window)
         set.invokeInt(arrayOf(handle, 20, IntByReference(if (night) 1 else 0), Int.SIZE_BYTES))
         // DWMWA_CAPTION_COLOR takes a Windows COLORREF (BGR).
-        set.invokeInt(arrayOf(handle, 35, IntByReference(if (night) 0x241814 else 0xF4F6F1), Int.SIZE_BYTES))
+        set.invokeInt(arrayOf(handle, 35, IntByReference(if (night) 0x2E1F15 else 0xF4F6F2), Int.SIZE_BYTES))
     }
 }
 
@@ -91,6 +95,7 @@ private fun openDesktop(platform: StudyPlatform) {
             val bounds = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
             val state = rememberWindowState(size = DpSize(minOf(1120, bounds.width * 9 / 10).dp, minOf(800, bounds.height * 9 / 10).dp))
             val handlers = remember { mutableListOf<() -> Unit>() }
+            val searchHandlers = remember { mutableListOf<() -> Unit>() }
             var confirmClose by remember { mutableStateOf(false) }
             var closeAfterSave by remember { mutableStateOf(false) }
             val close: () -> Unit = {
@@ -105,12 +110,16 @@ private fun openDesktop(platform: StudyPlatform) {
                     when {
                         key.type != KeyEventType.KeyDown -> false
                         key.key == Key.Escape && handlers.isNotEmpty() -> { handlers.last().invoke(); true }
+                        key.key == Key.K && key.isCtrlPressed && !key.isShiftPressed && !key.isAltPressed && searchHandlers.isNotEmpty() -> {
+                            searchHandlers.last().invoke()
+                            true
+                        }
                         key.key == Key.V && key.isCtrlPressed && !key.isAltPressed && !key.isShiftPressed &&
                             model.viewedPhoto == null && model.page in listOf(Page.HOME, Page.BOOK, Page.EDITOR, Page.CONCEPTS, Page.CONCEPT_LIBRARY, Page.CONCEPT_DETAIL, Page.CONCEPT_REVIEW) -> pasteImages(model)
                         else -> false
                     }
                 }) {
-                val host = remember(window, state) { DesktopHost(window, state, handlers) }
+                val host = remember(window, state) { DesktopHost(window, state, handlers, searchHandlers) }
                 LaunchedEffect(window, model.darkMode) {
                     window.background = java.awt.Color((if (model.darkMode) nightColors else mintColors).background.toArgb())
                     if (window.isDisplayable) titleBar(window, model.darkMode)

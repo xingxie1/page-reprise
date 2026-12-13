@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -129,9 +130,15 @@ private fun ReadingBlock(node: Node, doc: Document, size: Int) {
             val only = (node.firstChild as? MarkdownText)?.takeIf { it.next == null }?.literal.orEmpty()
             val formula = marker.matchEntire(only)?.groupValues?.get(1)?.toIntOrNull()?.let(doc.math::get)
             if (formula?.block == true && formula.bitmap != null) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).horizontalScroll(rememberScrollState()), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    val image = formula.bitmap
-                    with(LocalDensity.current) { Image(image, formula.text, Modifier.size(image.width.toDp(), image.height.toDp())) }
+                val image = formula.bitmap
+                val density = LocalDensity.current
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    val width = with(density) { image.width.toDp() }
+                    val height = with(density) { image.height.toDp() }
+                    val scale = (maxWidth / width).coerceIn(.77f, 1f)
+                    Box(if (width * scale > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
+                        Image(image, formula.text, Modifier.size(width * scale, height * scale))
+                    }
                 }
             } else InlineReading(node, doc, if (node is Heading) size + 2 else size, node is Heading)
         }
@@ -183,7 +190,7 @@ private fun InlineReading(node: Node, doc: Document, size: Int, bold: Boolean) {
             }
             node.children().forEach(::visit)
         }
-        Text(string, inlineContent = content, fontSize = size.sp, lineHeight = (size + 9).sp,
+        Text(string, inlineContent = content, fontSize = size.sp, lineHeight = (size + 12).sp,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
     }
 }

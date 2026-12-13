@@ -374,6 +374,7 @@ class NotebookTest {
             assertEquals(listOf(first.id, last.id), model.dueCards.map { it.id }.filter { it == first.id || it == last.id })
             screen.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-" + first.id))
             screen.onNodeWithTag("today-" + first.id).performClick()
+            screen.onNodeWithTag("review-position").assertTextEquals("1 / 1")
             screen.onNodeWithTag("check-answer").assertIsDisplayed().performClick()
             screen.onNodeWithTag("grade-right").assertIsDisplayed().performClick()
             screen.waitUntil(10000) { model.page == Page.TODAY && model.dueCards.none { it.id == first.id } }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -16,36 +15,40 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import app.pagereprise.core.*
 
 @Composable
 internal fun ConceptLibrary(model: StudyModel, rows: List<Concept>, state: ConceptPageState) {
     var query by state.query
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 880.dp).fillMaxSize().padding(horizontal = 12.dp)) {
+        Column(Modifier.widthIn(max = 880.dp).fillMaxSize().padding(horizontal = 19.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SubjectPicker(model.selectable, model.conceptSubject, "concept-scope",
                     { model.selectConceptSubject(it.ifEmpty { null }) }, allSubjects = true,
                     modifier = Modifier.weight(1f))
-                TextButton(model::openConceptTrash, Modifier.testTag("open-concept-trash"), enabled = !model.busy) { Text("回收站") }
+                TextButton(model::openConceptTrash, Modifier.testTag("open-concept-trash"), enabled = !model.busy) {
+                    ShelfIcon(ShelfGlyph.TRASH, Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("回收站")
+                }
             }
-            OutlinedTextField(query, { query = it; state.library.requestScrollToItem(0) }, Modifier.fillMaxWidth().testTag("concept-search"), singleLine = true,
-                label = { Text("搜索知识点或正文") }, shape = shelfShape)
+            SearchField(query, { query = it; state.library.requestScrollToItem(0) }, "搜索知识点、正文或来源", "concept-search")
             ConceptIndex(model, rows, Modifier.fillMaxWidth().weight(1f), state.library, search = query)
         }
     }
 }
 
-private fun Body.matchesConcept(subject: String, query: String): Boolean =
+internal fun Body.matchesConcept(subject: String, query: String): Boolean =
     query.isBlank() || listOf(conceptCue, solution, source, Subjects.name(subject)).any { it.contains(query, ignoreCase = true) } ||
         pictures.any { reading(false, it)?.contains(query, ignoreCase = true) == true }
 
@@ -67,9 +70,9 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
             if (i >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == i }) list.scrollToItem(i)
         }
     }
-    Column(modifier.padding(horizontal = 8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            if (search == null) Text("知识点目录", style = MaterialTheme.typography.labelLarge)
+    Column(modifier.padding(horizontal = if (search == null) 13.dp else 0.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 15.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (search == null) Text("知识点目录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("${entries.size} 条", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
         LazyColumn(Modifier.fillMaxSize().testTag("concept-library"), state = list, contentPadding = PaddingValues(bottom = 12.dp),
@@ -78,17 +81,21 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
                 item { Text(if (term.isEmpty()) "这里还没有知识点" else "没有匹配的知识点", Modifier.padding(8.dp), color = colors.onSurfaceVariant) }
             items(entries, key = { it.id }) { item ->
                 val active = item.id == current
-                Surface(onClick = { model.showConcept(item) }, modifier = Modifier.fillMaxWidth().testTag("concept-" + item.id)
-                    .semantics { selected = active }, shape = RoundedCornerShape(7.dp),
-                    color = if (active) colors.secondaryContainer else colors.surface,
-                    border = if (active) BorderStroke(1.dp, colors.outlineVariant) else null) {
-                    Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(onClick = { if (search == null) model.selectConceptForReview(item) else model.showConcept(item) },
+                    modifier = Modifier.fillMaxWidth().testTag("concept-" + item.id)
+                    .semantics { selected = active }, shape = actionShape, enabled = !model.busy,
+                    color = if (active) colors.secondaryContainer else Color.Transparent) {
+                    Row(Modifier.heightIn(min = if (search == null) 69.dp else 64.dp).drawBehind {
+                        if (active) drawRect(colors.primary, size = Size(3.dp.toPx(), size.height))
+                    }.padding(start = 11.dp, end = 7.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         val subject = Subjects.name(item.subject)
                         val mixedSubjects = model.conceptSubject == null
-                        if (search == null && mixedSubjects) SubjectMark(item.subject)
-                        Column(Modifier.weight(1f)) {
-                            Text(item.label, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
+                        SubjectMark(item.subject)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(item.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) colors.primary else colors.onSurface,
                                 style = MaterialTheme.typography.bodyMedium)
                             val info = if (search != null) recallSummary(item) else item.body.source
                             val detail = listOf(if (mixedSubjects) subject else "", info, if (item.conflict) "待核对" else "")
@@ -103,8 +110,8 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
                                     .semantics { contentDescription = "知识点操作 · " + item.label }, enabled = !model.busy) {
                                     ShelfIcon(ShelfGlyph.MORE)
                                 }
-                                DropdownMenu(actions, { actions = false }, shape = shelfShape, containerColor = colors.surface) {
-                                    DropdownMenuItem(text = { Text("删除知识点", color = colors.error) },
+                                ShelfMenu(actions, { actions = false }) {
+                                    DropdownMenuItem(text = { Text("删除知识点", color = colors.error) }, leadingIcon = { ShelfIcon(ShelfGlyph.TRASH, color = colors.error) },
                                         onClick = { actions = false; deleting = item })
                                 }
                             }
@@ -136,15 +143,10 @@ internal fun ConceptContent(model: StudyModel, body: Body, showSource: Boolean =
     var originals by mode
     val hasReading = body.pictures.any { body.reading(false, it) != null }
     if (hasReading) {
-        val colors = MaterialTheme.colorScheme
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (original in listOf(false, true)) {
-                val active = original == originals
-                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag(if (original) "concept-originals" else "concept-text")
-                    .selectable(active, role = Role.Tab) { originals = original }, contentAlignment = Alignment.Center) {
-                    Text(if (original) "原图" else "文字", color = if (active) colors.primary else colors.onSurfaceVariant)
-                    if (active) HorizontalDivider(Modifier.align(Alignment.BottomCenter).width(32.dp), thickness = 2.dp, color = colors.primary)
-                }
+                ReadingTab(if (original) "原图" else "文字", if (original) "concept-originals" else "concept-text",
+                    original == originals) { originals = original }
             }
         }
     }
@@ -170,7 +172,7 @@ internal fun ConceptDetail(model: StudyModel) {
     Column(Modifier.fillMaxSize().background(colors.surfaceContainerHigh).verticalScroll(rememberScrollState()).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(Modifier.widthIn(max = 760.dp).fillMaxWidth(), shape = RoundedCornerShape(4.dp),
-            color = folioPaper, border = BorderStroke(1.dp, colors.outlineVariant)) {
+            color = model.readingTone.paper, border = BorderStroke(1.dp, colors.outlineVariant)) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(Subjects.name(item.subject) + " · " + recallSummary(item),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)

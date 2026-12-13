@@ -1,7 +1,8 @@
 package app.pagereprise
 
 import androidx.compose.foundation.background
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,97 +13,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pagereprise.core.*
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-
-@Composable
-internal fun Review(model: StudyModel) {
-    val turn = model.queue.firstOrNull() ?: return
-    val cards = remember(model.cards) { model.cards.associateBy { it.id } }
-    val card = cards[turn.card]
-    var reveal by rememberSaveable(turn.card, turn.round) { mutableStateOf(false) }
-    var mode by rememberSaveable(turn.card) { mutableStateOf(ReadingMode.TEXT) }
-    var promote by remember(turn) { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    var list by remember { mutableStateOf(false) }
-    val queue: @Composable (Modifier) -> Unit = { modifier ->
-        LazyColumn(modifier, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(model.queue, key = { it.card }) { entry ->
-                Surface(onClick = { model.selectTurn(entry); list = false }, modifier = Modifier.testTag("turn-" + entry.card),
-                    enabled = !model.busy, shape = shelfShape,
-                    color = if (entry == turn) colors.secondaryContainer else colors.surfaceContainerLow) {
-                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SubjectMark(entry.subject)
-                        Column {
-                            Text(cards[entry.card]?.label ?: "题目已更新", style = MaterialTheme.typography.labelLarge,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(Subjects.name(entry.subject) + if (entry.focus) " · 重点本" else " · 普通本",
-                                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 780.dp
-        if (!wide && list) AlertDialog(onDismissRequest = { list = false }, title = { Text("复习清单") },
-            text = { queue(Modifier.fillMaxWidth().heightIn(max = 420.dp)) },
-            confirmButton = { TextButton({ list = false }) { Text("回到题目") } })
-        Row(Modifier.fillMaxSize()) {
-            if (wide) {
-                Column(Modifier.fillMaxHeight().width(272.dp).background(colors.surfaceContainerLow)) {
-                    Text("复习清单　·　剩余 " + model.queue.size + " 题", Modifier.padding(20.dp), fontWeight = FontWeight.Bold)
-                    queue(Modifier.fillMaxSize())
-                }
-                VerticalDivider(color = colors.outlineVariant)
-            }
-            if (card == null || Turn(card) != turn || card.conflict || (!model.manual && !card.due(model.today))) {
-                Column(Modifier.padding(24.dp)) {
-                    Text("这一轮已在其他设备处理或需要核对，不再重复计分。")
-                    Button(onClick = model::next) { Text("继续") }
-                }
-            } else key(turn) {
-                val cached = remember(card.body.pictures, model.owner, model.mediaRevision) {
-                    card.body.pictures.all { model.media.file(it).isFile }
-                }
-                Column(Modifier.weight(1f).fillMaxHeight().background(folioPaper)) {
-                    if (!wide) TextButton({ list = true }, Modifier.align(Alignment.End)) { Text("清单 · 剩余 " + model.queue.size + " 题") }
-                    ReadingTools(model, card, mode, { mode = it })
-                    val scroll = rememberScrollState()
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(if (wide) 32.dp else 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                        FolioHeading(card, model.today, wide)
-                        ReadingQuestion(model, card, reveal, wide, mode, reviewing = true) { reveal = !reveal }
-                        if (!cached && !model.manual) Text("题干尚未完整下载，联网同步后再判分。")
-                    }
-                    HorizontalDivider(color = colors.outlineVariant)
-                    Row(Modifier.fillMaxWidth().background(colors.background).padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                        val action = (if (wide) Modifier.widthIn(min = 150.dp) else Modifier.weight(1f)).heightIn(min = 48.dp)
-                        if (!model.manual) TextButton(model::next, enabled = !model.busy) { Text("稍后") }
-                        if (!reveal) Button({ reveal = true }, action.testTag("check-answer"), shape = shelfShape) { Text("核对答案") }
-                        else if (model.manual) Button(model::next, action, shape = shelfShape) { Text("下一题 · 不计分") }
-                        else {
-                            OutlinedButton({ if (card.plan.resets == 1) promote = true else model.grade(card, false, false) },
-                                action.testTag("grade-wrong"), enabled = !model.busy && cached, shape = shelfShape,
-                                contentPadding = PaddingValues(4.dp)) { Text(if (wide) "没做对（含猜对）" else "没做对") }
-                            Button({ model.grade(card, true, false) }, action.testTag("grade-right"), enabled = !model.busy && cached,
-                                shape = shelfShape, contentPadding = PaddingValues(4.dp)) { Text("独立做对了") }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if (promote && card != null) Confirm("第二次清零", "原题将移到「" + Subjects.name(card.subject) + " · 永久重点本」，明天重开。取消不会记分。",
-        "确认移入重点本", { promote = false }) { promote = false; model.grade(card, false, true) }
-}
 
 @Composable
 internal fun Confirm(title: String, description: String, action: String, cancel: () -> Unit, ok: () -> Unit) {
@@ -121,7 +40,6 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
     var deleting by remember(card.id) { mutableStateOf(false) }
     var confirmChoice by remember(card.id) { mutableStateOf<Event?>(null) }
     val export = rememberDocumentExporter(markdown = true) { model.exportReading(card, it) }
-    var more by rememberSaveable(card.id) { mutableStateOf(false) }
     var history by rememberSaveable(card.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     var mode by rememberSaveable(card.id) { mutableStateOf(ReadingMode.TEXT) }
@@ -153,12 +71,11 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
             }
         }
         if (!folio && widePreview && card.body.readings != null) TextButton(onClick = { model.detail(card) }) { Text("展开阅读") }
-        if (!folio || more) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!folio) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton(onClick = { model.detail(card); model.editCard(card) }, enabled = !card.conflict) { Text("编辑题目") }
             if (!card.conflict) TextButton(onClick = { export(Subjects.name(card.subject) + "-" + card.number + ".md") }) { Text("导出 Markdown") }
             TextButton(onClick = { moving = !moving }, enabled = !card.conflict) { Text("更正科目") }
             if (card.canUndo) TextButton(onClick = { undo = true }) { Text("撤销最近一轮") }
-            if (folio) TextButton({ history = !history }) { Text("复习记录 · " + card.history.size) }
             if (!card.plan.focus) TextButton(onClick = { deleting = true }, enabled = !model.busy && !card.conflict) {
                 Text("删除错题", color = MaterialTheme.colorScheme.error)
             }
@@ -167,22 +84,27 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
             TextButton(onClick = { target = key }) { Text(Subjects.name(key)) }
         } }
         ReadingQuestion(model, card, reveal, widePreview, if (folio) mode else null) { reveal = !reveal }
-        if (!folio || history) Heading("复习记录", "实际提交日 · 共 " + card.history.size + " 轮")
-        if (!folio || history) card.history.asReversed().forEach { step ->
-            val vote = step.votes.first()
-            Text(StudyDays.date(vote.at).toString() + "    " + (if (vote.value == "right") "做对" else "没做对") +
-                "    " + (step.after.due?.let { "下次 " + it } ?: "已掌握"))
+        if (!folio) {
+            Text("复习记录", style = MaterialTheme.typography.titleMedium)
+            HistoryRows(card)
         }
     }
     val scroll = rememberScrollState()
-    if (folio) Column(Modifier.fillMaxSize().background(folioPaper)) {
-        ReadingTools(model, card, mode, { mode = it }, focusMode, if (widePreview) toggleFocus else null, { more = !more })
-        LaunchedEffect(more) { if (more) scroll.scrollTo(0) }
-        Box(Modifier.fillMaxSize().testTag("folio-paper").verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 1050.dp).fillMaxWidth().padding(horizontal = if (widePreview) 32.dp else 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp), content = details)
-        }
+    if (folio) Column(Modifier.fillMaxSize().background(model.readingTone.paper)) {
+        ReadingTools(model, card, mode, { mode = it }, focusMode, if (widePreview) toggleFocus else null, actions = {
+            QuestionMenu(model, card, edit = { model.detail(card); model.editCard(card) },
+                export = { export(Subjects.name(card.subject) + "-" + card.number + ".md") },
+                move = { moving = true }, undo = { undo = true }, history = { history = true }, delete = { deleting = true })
+        })
+        LaunchedEffect(moving) { if (moving) scroll.scrollTo(0) }
+        val entry = remember(card.id) { Animatable(0f) }
+        LaunchedEffect(entry) { entry.animateTo(1f, tween(180)) }
+        FolioScroll(Modifier.weight(1f).graphicsLayer {
+            alpha = .84f + .16f * entry.value
+            translationX = 8.dp.toPx() * (1f - entry.value)
+        }, scroll, widePreview, mode == ReadingMode.BOTH, details)
     } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = details)
+    if (history) CardHistoryDialog(model, card) { history = false }
     if (target.isNotBlank()) Confirm("更正科目", Subjects.name(card.subject) + " → " + Subjects.name(target) + "。本别、日期和历史不变。", "移动原题", { target = "" }) {
         model.move(card, target); target = ""; moving = false
     }
@@ -197,6 +119,65 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
             confirmChoice = null; model.resolve(card, chosen)
         }
     }
+}
+
+@Composable
+private fun QuestionMenu(model: StudyModel, card: Card, edit: () -> Unit, export: () -> Unit, move: () -> Unit, undo: () -> Unit,
+                         history: () -> Unit, delete: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    val invoke: (() -> Unit) -> Unit = { action -> open = false; action() }
+    Box {
+        IconButton({ open = true }, Modifier.testTag("card-actions").semantics { contentDescription = "题目操作" }) {
+            ShelfIcon(ShelfGlyph.MORE, color = colors.onSurfaceVariant)
+        }
+        ShelfMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text("编辑题目") }, leadingIcon = { ShelfIcon(ShelfGlyph.EDIT) },
+                enabled = !card.conflict && !model.busy, onClick = { invoke(edit) })
+            if (!card.conflict) DropdownMenuItem(text = { Text("导出 Markdown") }, leadingIcon = { ShelfIcon(ShelfGlyph.FILE) },
+                enabled = !model.busy, onClick = { invoke(export) })
+            DropdownMenuItem(text = { Text("更正科目") }, leadingIcon = { ShelfIcon(ShelfGlyph.MOVE) },
+                enabled = !card.conflict && !model.busy, onClick = { invoke(move) })
+            DropdownMenuItem(text = { Text("复习记录") }, leadingIcon = { ShelfIcon(ShelfGlyph.HISTORY) }, onClick = { invoke(history) })
+            if (card.canUndo) DropdownMenuItem(text = { Text("撤销最近一轮") }, leadingIcon = { ShelfIcon(ShelfGlyph.HISTORY) },
+                enabled = !model.busy, onClick = { invoke(undo) })
+            if (!card.plan.focus) DropdownMenuItem(text = { Text("删除错题", color = colors.error) },
+                leadingIcon = { ShelfIcon(ShelfGlyph.TRASH, color = colors.error) },
+                enabled = !card.conflict && !model.busy, onClick = { invoke(delete) })
+        }
+    }
+}
+
+@Composable
+internal fun CardHistoryDialog(model: StudyModel, card: Card, close: () -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text("复习记录 · 第 ${card.numberLabel.drop(1)} 题") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(card.timingLabel(model.today) + " · 连对 ${card.plan.streak} 次", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HistoryRows(card)
+            }
+        }, confirmButton = { TextButton(close) { Text("返回题页") } })
+}
+
+@Composable
+private fun HistoryRows(card: Card) {
+    val colors = MaterialTheme.colorScheme
+    val rows = card.history.asReversed()
+    rows.forEach { step ->
+        val vote = step.votes.first()
+        val right = vote.value == "right"
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ShelfIcon(if (right) ShelfGlyph.DONE else ShelfGlyph.HISTORY, Modifier.size(18.dp), if (right) colors.primary else colors.error)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(if (right) "独立做对" else "没做对", style = MaterialTheme.typography.bodyMedium)
+                Text(step.after.due?.let { "下次 $it" } ?: "已掌握", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            Text(StudyDays.date(vote.at).toString(), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+    }
+    Text("录入于 ${StudyDays.date(card.createdAt)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 
 @Composable

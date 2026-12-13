@@ -25,7 +25,15 @@ import java.io.File
 internal fun brandIcon() = painterResource(R.drawable.study_icon)
 
 @Composable
-internal fun shelfArt(night: Boolean) = painterResource(if (night) R.drawable.study_night else R.drawable.study_day)
+internal fun shelfArt(night: Boolean, compact: Boolean) = painterResource(when {
+    night && compact -> R.drawable.study_night_compact
+    night -> R.drawable.study_night
+    compact -> R.drawable.study_day_compact
+    else -> R.drawable.study_day
+})
+
+@Composable
+internal fun boatArt() = painterResource(R.drawable.study_boat)
 
 @Composable
 internal fun recallArt() = painterResource(R.drawable.study_cards)
@@ -76,6 +84,7 @@ internal fun rememberBackupImporter(receive: (InputFile) -> Unit): () -> Unit {
 }
 
 @Composable internal fun PlatformBackHandler(enabled: Boolean, back: () -> Unit) = BackHandler(enabled, back)
+@Composable internal fun PlatformSearchShortcut(enabled: Boolean, open: () -> Unit) = Unit
 @Composable internal fun CaptureTools(model: StudyModel, answers: Boolean) = Unit
 @Composable internal fun Modifier.mousePhotoGestures(scale: () -> Float, change: (Float, Offset) -> Unit) = this
 

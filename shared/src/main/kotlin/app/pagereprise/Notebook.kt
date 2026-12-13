@@ -3,20 +3,13 @@ package app.pagereprise
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.clip
-import java.time.temporal.ChronoUnit
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import app.pagereprise.core.Card
@@ -31,8 +24,7 @@ private enum class BookFilter(val label: String) {
 private data class NotebookPage(val focus: Boolean, val filter: BookFilter, val query: String,
                                 val book: List<Card>, val today: LocalDate) {
     val rows = book.filter { card ->
-        (query.isBlank() || (card.label + " " + card.body.source + " " + card.body.tags.joinToString(" ")).contains(query, true) ||
-            card.numberLabel.contains(query, true) || card.body.title.contains(query, true)) &&
+        card.matchesQuestion(query.trim()) &&
             when (filter) {
                 BookFilter.ALL -> true
                 BookFilter.DUE -> card.due(today)
@@ -66,8 +58,9 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                           toggleRail: () -> Unit, focusMode: Boolean, toggleFocus: () -> Unit) {
     var filter by rememberSaveable { mutableStateOf(BookFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
-    var picked by rememberSaveable { mutableStateOf("") }
+    var picked by rememberSaveable { mutableStateOf(model.bookEntry.orEmpty()) }
     var directory by rememberSaveable { mutableStateOf(false) }
+    var history by rememberSaveable { mutableStateOf<String?>(null) }
     val page = remember(model.cards, model.today, filter, query) {
         NotebookPage(model.focus, filter, query, model.book, model.today)
     }
@@ -95,26 +88,28 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val full = maxWidth >= 825.dp
                     val actions = wide && maxWidth >= 715.dp
-                    Row(Modifier.fillMaxWidth().height(if (wide) 66.dp else 58.dp).onNotebookSwipe(bookTurn, bookIndex, 1)
-                        .padding(horizontal = if (wide) 12.dp else 4.dp),
+                    val subjectWidth = if (wide) 210.dp else (maxWidth - 228.dp).coerceAtLeast(74.dp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 74.dp else 59.dp).onNotebookSwipe(bookTurn, bookIndex, 1)
+                        .padding(horizontal = if (wide) 20.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 2.dp)) {
                         if (wide) IconButton(toggleRail, Modifier.testTag("toggle-rail").semantics {
                             contentDescription = if (expanded) "收起主导航" else "展开主导航"
                         }) {
-                            Box(Modifier.size(40.dp).background(colors.surfaceContainer, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                ShelfIcon(if (expanded) ShelfGlyph.CLOSE_RAIL else ShelfGlyph.OPEN_RAIL, color = colors.primary)
-                            }
+                            ShelfIcon(if (expanded) ShelfGlyph.CLOSE_RAIL else ShelfGlyph.OPEN_RAIL, color = colors.onSurfaceVariant)
                         } else IconButton(model::back, Modifier.semantics { contentDescription = "返回" }) { ShelfIcon(ShelfGlyph.BACK) }
                         SubjectPicker(model.subjects, model.subject, "book-subject", { model.openBook(it, page.focus) },
-                            small = !full, modifier = if (wide) Modifier else Modifier.weight(1f, fill = false))
+                            small = !full, wrap = !wide, modifier = Modifier.widthIn(max = subjectWidth))
                         SlidingTabs(listOf("普通本", "重点本"), bookIndex, bookTurn, bookTurn.target, Modifier.testTag("book-switcher"),
                             tag = { "choose-book:" + (it == 1) }, onSelect = { bookTurn.select(bookIndex, it) })
-                        if (wide) Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.weight(1f))
                         if (actions) {
-                            if (page.book.any { it.due(page.today) }) TextButton({ model.start(false) }) { Text("开始到期复习") }
-                            else TextButton({ model.start(true, rows) }, enabled = rows.any { !it.conflict }) { Text("手动抽练") }
+                            TextButton({ model.start(true, rows) }, enabled = !model.busy && rows.any { !it.conflict }) {
+                                ShelfIcon(ShelfGlyph.SHUFFLE, Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("手动抽练")
+                            }
                         }
-                        if (wide) RecordButton(model)
+                        if (actions) RecordButton(model)
                         BookMenu(model, page, !actions)
                     }
                 }
@@ -124,7 +119,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                 if (wide && !focusMode) {
                     Column(Modifier.width(indexWidth).fillMaxHeight()
                         .background(colors.surfaceContainerLow)) {
-                        BookSearch(query, { query = it }, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp))
+                        BookSearch(query, { query = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 3.dp))
                         Box(Modifier.padding(horizontal = 9.dp)) { filters() }
                         HorizontalDivider(color = colors.outlineVariant)
                         SlidingPage(turn, Modifier.fillMaxWidth().weight(1f).then(filterSwipe).testTag("filter-pages"), next = { to ->
@@ -134,9 +129,10 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                     }
                     VerticalDivider(color = colors.outlineVariant)
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().background(folioPaper)) {
+                Column(Modifier.weight(1f).fillMaxHeight().background(model.readingTone.paper)) {
                     val paper: @Composable () -> Unit = {
-                        if (current == null) EmptyBook(page) { filter = BookFilter.ALL; query = "" }
+                        if (current == null) EmptyBook(page, reset = { filter = BookFilter.ALL; query = "" },
+                            add = { model.newEditor(model.subject) })
                         else key(current.id) { Details(model, current, widePreview = wide, folio = true, focusMode = focusMode, toggleFocus = toggleFocus) }
                     }
                     if (focusMode && current == null) TextButton(toggleFocus) { Text("退出专注阅读") }
@@ -144,33 +140,48 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                     else SlidingPage(turn, Modifier.fillMaxWidth().weight(1f).then(filterSwipe).testTag("filter-pages"), next = { to ->
                         val target = remember(page, nextBook, to) { nextBook ?: page.copy(filter = BookFilter.entries[to]) }
                         val first = target.rows.firstOrNull { it.id == picked } ?: target.rows.firstOrNull()
-                        if (first == null) EmptyBook(target) {} else key(first.id) { Details(model, first, folio = true) }
+                        if (first == null) EmptyBook(target, reset = {}) else key(first.id) { Details(model, first, folio = true) }
                     }) { Box(Modifier.fillMaxSize().testTag("book-list")) { paper() } }
                     HorizontalDivider(color = colors.outlineVariant)
-                    Row(Modifier.fillMaxWidth().background(colors.background).padding(horizontal = if (wide) 18.dp else 5.dp, vertical = 5.dp),
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 70.dp else 64.dp).background(colors.background)
+                        .padding(horizontal = if (wide) 22.dp else 5.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             if (!wide) TextButton({ directory = true }, Modifier.testTag("book-directory")) {
+                                ShelfIcon(ShelfGlyph.LIST, Modifier.size(17.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text(if (filter == BookFilter.ALL) "目录" else filter.label)
                             }
-                            else if (current != null) TextButton({ model.detail(current) }) { Text("复习记录") }
+                            else if (current != null) TextButton({ history = current.id }) {
+                                ShelfIcon(ShelfGlyph.HISTORY, Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("复习记录")
+                            }
                         }
-                        IconButton({ picked = rows[index - 1].id }, Modifier.testTag("book-prev"), enabled = index > 0) {
-                            Text("‹", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { contentDescription = "上一题" })
+                        IconButton({ picked = rows[index - 1].id }, Modifier.testTag("book-prev").semantics { contentDescription = "上一题" }, enabled = index > 0) {
+                            ShelfIcon(ShelfGlyph.PREV, Modifier.size(17.dp))
                         }
                         Text("${index + 1} / ${rows.size}", Modifier.testTag("book-position"), style = MaterialTheme.typography.labelMedium)
-                        IconButton({ picked = rows[index + 1].id }, Modifier.testTag("book-next"), enabled = index >= 0 && index < rows.lastIndex) {
-                            Text("›", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { contentDescription = "下一题" })
+                        IconButton({ picked = rows[index + 1].id }, Modifier.testTag("book-next").semantics { contentDescription = "下一题" },
+                            enabled = index >= 0 && index < rows.lastIndex) {
+                            ShelfIcon(ShelfGlyph.NEXT, Modifier.size(17.dp))
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            if (current?.due(page.today) == true) Button({ model.start(false, listOf(current)) },
-                                shape = shelfShape, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("复习此题") }
-                            else if (wide && !focusMode) Text("${rows.size} 题", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                            if (current != null) {
+                                val due = current.due(page.today)
+                                Button({ if (current.conflict) model.detail(current) else model.start(!due, listOf(current)) },
+                                    shape = actionShape, contentPadding = PaddingValues(horizontal = 9.dp), enabled = !model.busy) {
+                                    Text(if (current.conflict) "核对记录" else if (due) "复习此题" else "抽练此题", maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+    history?.let { id ->
+        page.book.firstOrNull { it.id == id }?.let { CardHistoryDialog(model, it) { history = null } }
     }
     if (!wide && directory) AlertDialog(onDismissRequest = { directory = false }, title = { Text("题目目录") }, text = {
         Column(Modifier.fillMaxWidth()) {
@@ -186,68 +197,50 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
 
 @Composable
 private fun BookSearch(query: String, change: (String) -> Unit, modifier: Modifier = Modifier) {
-    OutlinedTextField(query, change, modifier.fillMaxWidth().testTag("book-search"), singleLine = true,
-        label = { Text("搜索本册") }, leadingIcon = { ShelfIcon(ShelfGlyph.SEARCH, Modifier.size(17.dp)) }, shape = RoundedCornerShape(8.dp),
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search))
+    SearchField(query, change, "搜索题号、知识点或题干", "book-search", modifier)
 }
 
 @Composable
 private fun BookMenu(model: StudyModel, page: NotebookPage, compact: Boolean) {
     var show by remember { mutableStateOf(false) }
     Box {
-        IconButton({ show = true }, Modifier.testTag("book-more").semantics { contentDescription = "更多题本操作" }) { Text("•••") }
-        DropdownMenu(show, { show = false }, shape = shelfShape, containerColor = MaterialTheme.colorScheme.surface) {
-            if (compact) DropdownMenuItem(text = { Text("录入错题") }, onClick = { show = false; model.newEditor(model.subject) })
-            if (compact && page.book.any { it.due(page.today) }) DropdownMenuItem(text = { Text("开始到期复习") },
+        IconButton({ show = true }, Modifier.testTag("book-more").semantics { contentDescription = "更多题本操作" }) {
+            ShelfIcon(ShelfGlyph.MORE, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        ShelfMenu(show, { show = false }) {
+            if (compact) DropdownMenuItem(text = { Text("录入错题") }, leadingIcon = { ShelfIcon(ShelfGlyph.ADD) },
+                onClick = { show = false; model.newEditor(model.subject) })
+            if (page.book.any { it.due(page.today) }) DropdownMenuItem(text = { Text("开始到期复习") }, leadingIcon = { ShelfIcon(ShelfGlyph.LIST) },
                 onClick = { show = false; model.start(false) })
-            if (compact || page.book.any { it.due(page.today) }) DropdownMenuItem(text = { Text("手动抽练") }, enabled = page.rows.any { !it.conflict },
-                onClick = { show = false; model.start(true, page.rows) })
-            if (!page.focus) DropdownMenuItem(text = { Text("回收站") }, onClick = { show = false; model.openTrash() })
+            if (compact) DropdownMenuItem(text = { Text("手动抽练") }, enabled = page.rows.any { !it.conflict },
+                leadingIcon = { ShelfIcon(ShelfGlyph.SHUFFLE) }, onClick = { show = false; model.start(true, page.rows) })
+            if (!page.focus) DropdownMenuItem(text = { Text("回收站") }, leadingIcon = { ShelfIcon(ShelfGlyph.TRASH) },
+                onClick = { show = false; model.openTrash() })
+            DropdownMenuItem(text = { Text("返回首页") }, leadingIcon = { ShelfIcon(ShelfGlyph.HOME) },
+                onClick = { show = false; model.home() })
         }
     }
 }
 
 @Composable
-private fun EmptyBook(page: NotebookPage, reset: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(page.emptyMessage, style = MaterialTheme.typography.titleMedium)
+private fun EmptyBook(page: NotebookPage, reset: () -> Unit, add: (() -> Unit)? = null) {
+    EmptyShelf(ShelfGlyph.BOOK, page.emptyMessage) {
         if (page.query.isNotEmpty() || page.filter != BookFilter.ALL) TextButton(reset) { Text("查看全部题目") }
+        else if (!page.focus && add != null) Button(add, shape = actionShape) { Text("添加第一道题") }
     }
 }
 
 @Composable
 private fun BookIndex(today: LocalDate, rows: List<Card>, selectedId: String?, pick: (String) -> Unit, embedded: Boolean = true) {
-    val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState()
     LaunchedEffect(selectedId, rows) {
         val i = rows.indexOfFirst { it.id == selectedId }
         if (i >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == i }) list.scrollToItem(i)
     }
     LazyColumn(Modifier.fillMaxWidth().then(if (embedded) Modifier.fillMaxHeight() else Modifier).testTag(if (embedded) "book-list" else "book-index"),
-        state = list, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        state = list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(rows, key = { it.id }) { card ->
-            val active = card.id == selectedId
-            val ink = if (active) colors.primary else colors.onSurface
-            val late = card.plan.due?.let { ChronoUnit.DAYS.between(it, today) } ?: 0
-            val caption = when {
-                card.conflict -> "待核对"
-                card.plan.due == null -> "已掌握"
-                late > 0 -> "逾期 ${late} 天"
-                late == 0L -> "今天到期"
-                else -> "${card.plan.due} 复习"
-            }
-            Row(Modifier.fillMaxWidth().testTag("book-item:" + card.id).semantics { selected = active }
-                .clip(RoundedCornerShape(9.dp)).background(if (active) colors.secondaryContainer else Color.Transparent)
-                .clickable { pick(card.id) }.heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(58.dp).background(if (active) colors.primary else Color.Transparent))
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(card.label, color = ink, fontFamily = conceptHeadingFont, fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(caption + if (card.conflict || card.plan.due == null) "" else "　·　连对 ${card.plan.streak} 次",
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
-                if (late > 0) Box(Modifier.padding(end = 10.dp).size(6.dp).background(colors.tertiary, RoundedCornerShape(3.dp)))
-            }
+            QuestionRow(card, today, Modifier.testTag("book-item:" + card.id), active = card.id == selectedId) { pick(card.id) }
         }
     }
 }

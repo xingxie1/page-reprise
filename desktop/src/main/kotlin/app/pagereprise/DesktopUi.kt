@@ -25,7 +25,8 @@ import javax.swing.JOptionPane
 import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.math.pow
 
-internal class DesktopHost(val window: JFrame, val state: WindowState, val back: MutableList<() -> Unit>)
+internal class DesktopHost(val window: JFrame, val state: WindowState, val back: MutableList<() -> Unit>,
+                           val librarySearch: MutableList<() -> Unit>)
 internal val LocalDesktop = staticCompositionLocalOf<DesktopHost?> { null }
 private val imageExtensions = setOf("jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff")
 
@@ -123,6 +124,17 @@ internal fun PlatformBackHandler(enabled: Boolean, back: () -> Unit) {
         val action: () -> Unit = { latest() }
         if (enabled) host?.back?.add(action)
         onDispose { host?.back?.remove(action) }
+    }
+}
+
+@Composable
+internal fun PlatformSearchShortcut(enabled: Boolean, open: () -> Unit) {
+    val handlers = LocalDesktop.current?.librarySearch
+    val latest by rememberUpdatedState(open)
+    DisposableEffect(enabled, handlers) {
+        val action: () -> Unit = { latest() }
+        if (enabled) handlers?.add(action)
+        onDispose { handlers?.remove(action) }
     }
 }
 

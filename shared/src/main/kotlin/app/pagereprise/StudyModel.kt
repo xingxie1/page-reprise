@@ -50,9 +50,23 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         if (!enabled) stopReading()
     }
     var darkMode by mutableStateOf(prefs.getLong("dark-mode", 0L) == 1L); private set
+    private var warmPaper by mutableStateOf(prefs.getLong("warm-paper", 1L) == 1L)
+    internal val readingTone get() = when {
+        darkMode -> ReadingTone.NIGHT
+        warmPaper -> ReadingTone.PAPER
+        else -> ReadingTone.WHITE
+    }
     fun changeDarkMode(enabled: Boolean) {
         prefs.putLong("dark-mode", if (enabled) 1L else 0L)
         darkMode = enabled
+    }
+
+    internal fun selectReadingTone(tone: ReadingTone) {
+        if (tone != ReadingTone.NIGHT) {
+            warmPaper = tone == ReadingTone.PAPER
+            prefs.putLong("warm-paper", if (warmPaper) 1L else 0L)
+        }
+        changeDarkMode(tone == ReadingTone.NIGHT)
     }
 
     var readingSize by mutableIntStateOf(prefs.getLong("reading-size", 17).toInt().coerceIn(15, 25)); private set
@@ -96,8 +110,11 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     var subject by mutableStateOf("math"); private set
     var focus by mutableStateOf(false); private set
     var selected by mutableStateOf(""); private set
+    internal var bookEntry by mutableStateOf<String?>(null); private set
     var queue by mutableStateOf(emptyList<Turn>()); private set
     var manual by mutableStateOf(false); private set
+    internal var reviewTotal by mutableIntStateOf(0); private set
+    internal var reviewed by mutableIntStateOf(0); private set
     private var currentEditor by mutableStateOf(Editor())
     var editor: Editor
         get() = currentEditor
@@ -123,6 +140,8 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     val waitingForLibrary get() = !ready || (session != null && lastSync == 0L && cards.isEmpty())
     private var reviewOrigin = Page.BOOK
     val book get() = Library.book(cards, subject, focus)
+    internal val reviewFromBook get() = reviewOrigin == Page.BOOK
+    internal val canContinueReview get() = if (reviewFromBook) book.any { it.due(today) } else dueCards.isNotEmpty()
 
     private var expiryJob: Job? = null
 
@@ -230,9 +249,10 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     private suspend fun updated() { reload(); sync() }
     fun openToday() { page = Page.TODAY }
     var recentBooks by mutableStateOf(emptyList<Pair<String, Boolean>>()); private set
-    fun openBook(key: String, important: Boolean) {
+    fun openBook(key: String, important: Boolean, entry: String? = null) {
         subject = key
         focus = important
+        bookEntry = entry
         recentBooks = (listOf(key to important) + recentBooks.filterNot { it.first == key }).take(3)
         page = Page.BOOK
     }
@@ -247,7 +267,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         page = Page.DETAIL
     }
     private val studyPage get() = if (conceptDraw == null) Page.CONCEPTS else Page.CONCEPT_REVIEW
-    private var detailFromLibrary = false
+    private var conceptDetailOrigin = Page.CONCEPTS
     var conceptRevealed by mutableStateOf(false); private set
 
     fun openConcepts() { page = studyPage }
@@ -283,15 +303,27 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         if (page == Page.CONCEPT_REVIEW) page = Page.CONCEPTS
     }
     fun showConcept(item: Concept) {
-        detailFromLibrary = page == Page.CONCEPT_LIBRARY
+        conceptDetailOrigin = when (page) {
+            Page.HOME, Page.CONCEPT_LIBRARY -> page
+            else -> studyPage
+        }
         selectedConcept = item.id
         page = Page.CONCEPT_DETAIL
+    }
+    internal fun selectConceptForReview(item: Concept) {
+        if (busy || (conceptSubject != null && item.subject != conceptSubject)) return
+        if (item.conflict) { showConcept(item); return }
+        if (conceptDraw?.let { it.concept == item.id && it.version == item.version.id } == true) return
+        startConcept(item)
     }
     fun drawConcept() {
         if (!busy) showNextConcept()
     }
     private fun showNextConcept() {
         val item = Concepts.draw(concepts, conceptSubject, conceptDraw?.concept, today) ?: return
+        startConcept(item)
+    }
+    private fun startConcept(item: Concept) {
         message = null
         conceptRevealed = false
         conceptDraw = ConceptDraw(item.id, item.version.id)
@@ -332,7 +364,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
             Page.DETAIL, Page.TRASH -> Page.BOOK
             Page.CONCEPT_LIBRARY -> studyPage
             Page.CONCEPT_TRASH -> Page.CONCEPT_LIBRARY
-            Page.CONCEPT_DETAIL -> if (detailFromLibrary) Page.CONCEPT_LIBRARY else studyPage
+            Page.CONCEPT_DETAIL -> if (conceptDetailOrigin == Page.CONCEPT_REVIEW) studyPage else conceptDetailOrigin
             Page.EDITOR -> editor.back
             else -> Page.HOME
         }
@@ -341,11 +373,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     // Capture the subject and book per turn so an external move cannot be scored in the wrong book.
     fun startToday() {
         if (busy || dueCards.isEmpty()) return
-        manual = false
-        reviewOrigin = Page.HOME
-        queue = dueCards.map(::Turn)
-        page = Page.REVIEW
-        selectTurn(queue.first())
+        beginReview(dueCards, practice = false, origin = Page.HOME)
     }
 
     fun selectTurn(turn: Turn) {
@@ -363,20 +391,45 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     }
 
     fun start(practice: Boolean, items: List<Card> = book) {
+        if (busy) return
         val scoped = items.filter { it.subject == subject && it.plan.focus == focus && !it.conflict && (practice || it.due(today)) }
         if (scoped.isEmpty()) { message = "这本没有可复习的题"; return }
-        reviewOrigin = if (page == Page.TODAY) Page.TODAY else Page.BOOK
+        beginReview(scoped, practice, if (page == Page.TODAY) Page.TODAY else Page.BOOK)
+    }
+    private fun beginReview(items: List<Card>, practice: Boolean, origin: Page) {
+        reviewOrigin = origin
         manual = practice
-        queue = scoped.map(::Turn)
+        queue = items.map(::Turn)
+        reviewTotal = queue.size
+        reviewed = 0
+        val first = queue.first()
+        subject = first.subject
+        focus = first.focus
         page = Page.REVIEW
     }
-    fun next() {
+    fun next() { if (!busy) advanceReview(count = manual) }
+
+    internal fun postpone() {
+        if (busy || page != Page.REVIEW || queue.isEmpty()) return
+        if (queue.size == 1) advanceReview(count = false)
+        else {
+            queue = queue.drop(1) + queue.first()
+            val first = queue.first()
+            subject = first.subject
+            focus = first.focus
+        }
+    }
+    internal fun skipUnavailable() { if (!busy) advanceReview(count = false) }
+
+    private fun advanceReview(count: Boolean) {
+        if (page != Page.REVIEW || queue.isEmpty()) return
+        if (count) reviewed++
         queue = queue.drop(1)
         queue.firstOrNull()?.let { subject = it.subject; focus = it.focus }
-        if (queue.isEmpty()) {
-            page = if (reviewOrigin == Page.TODAY) Page.TODAY else Page.HOME
-            if (page == Page.HOME) message = if (reviewOrigin == Page.HOME) "本次复习已结束" else "本次复习已结束，没有切换到其他题本"
-        }
+        if (queue.isEmpty() && reviewOrigin == Page.TODAY) page = Page.TODAY
+    }
+    internal fun continueReview() {
+        if (reviewFromBook) start(false) else startToday()
     }
 
     fun grade(card: Card, right: Boolean, approved: Boolean) = perform {
@@ -388,7 +441,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         }
         updated()
         val state = cards.first { it.id == card.id }
-        next()
+        advanceReview(count = true)
         message = Subjects.name(state.subject) + (if (state.plan.focus) " · 永久重点" else " · 普通") +
             (state.plan.due?.let { "｜下次：" + it } ?: "｜本轮已掌握，不再排期")
     }
@@ -634,7 +687,9 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         MediaFiles.protect(owner, null)
         vault.write(auth)
         session = auth; ready = false; cards = emptyList(); discarded = emptyList(); drafts = emptyList(); pending = 0
-        concepts = emptyList(); discardedConcepts = emptyList(); conceptSubject = null; selectedConcept = ""; conceptDraw = null; conceptRevealed = false; detailFromLibrary = false
+        concepts = emptyList(); discardedConcepts = emptyList(); conceptSubject = null; selectedConcept = ""; conceptDraw = null; conceptRevealed = false
+        conceptDetailOrigin = Page.CONCEPTS
+        bookEntry = null
         hasReadingKey = runCatching { vault.readingKey(owner) != null }.getOrDefault(false)
         readingChoice = savedReadingChoice()
         conceptReadingChoice = prefs.getLong(conceptChoicePreference, 0L) != 0L

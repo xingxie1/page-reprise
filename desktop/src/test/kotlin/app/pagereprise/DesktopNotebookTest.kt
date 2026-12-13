@@ -176,6 +176,8 @@ class DesktopNotebookTest {
             assertEquals(expectedWeight, model.concepts.single().baseWeight, 0.0)
         }
         ui.onNodeWithTag("concept-" + note.id).performClick()
+        ui.onNodeWithTag("concept-more").performClick()
+        ui.onNodeWithText("查看知识点详情").performClick()
         ui.onNodeWithText("编辑知识点").performClick()
         ui.onNodeWithTag("concept-cue").performTextReplacement("死锁的必要条件")
         ui.onNodeWithTag("save-card").assertIsDisplayed().performClick()
@@ -345,8 +347,36 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("filter:已到期").performClick()
         search.assertTextContains("二重积分")
         ui.onNodeWithTag("choose-book:true").performClick()
-        search.assertTextEquals("搜索本册", "")
+        search.assertTextEquals("搜索题号、知识点或题干", "")
         ui.onNodeWithTag("filter:全部").assertIsSelected()
+    }
+
+    @Test fun globalSearchOpensTheExactQuestionAndChoiceFeedbackKeepsTheSchedule() {
+        val prompt = "求数列的极限。\n\nA. 0\nB. 1\nC. 2\nD. 不存在"
+        val first = Event.create("math", Body(title = "矩阵的秩"))
+        val target = Event.create("math", Body(title = prompt, solution = "答案：B\n\n用等价无穷小计算。").withManualTopic("极限"))
+        runBlocking { platform.store.merge(model.owner, listOf(first, target), true) }
+        ui.runOnIdle { model.foreground() }
+        ui.waitUntil(10000) { model.cards.size == 2 }
+        ui.onNodeWithTag("open-search").performClick()
+        ui.onNodeWithTag("library-query").performTextInput("数列的极限")
+        val result = ui.onNodeWithTag("search-card:" + target.id)
+        ui.waitUntil(10000) { ui.onAllNodesWithTag("search-card:" + target.id).fetchSemanticsNodes().isNotEmpty() }
+        result.performClick()
+        ui.onNodeWithTag("book-item:" + target.id).assertIsSelected()
+        ui.onNodeWithTag("choice-A").performScrollTo().performClick().assertIsSelected()
+        ui.onNodeWithText("已选 A · 正确答案 B").assertDoesNotExist()
+        ui.onNodeWithText("核对答案与错因").performScrollTo().performClick()
+        ui.onNodeWithText("已选 A · 正确答案 B").assertExists()
+        ui.onNodeWithTag("reading-settings").performClick()
+        ui.onNodeWithTag("reading-tone-WHITE").performClick().assertIsSelected()
+        ui.onNodeWithTag("reading-tone-NIGHT").performClick().assertIsSelected()
+        ui.runOnIdle {
+            assertEquals(ReadingTone.NIGHT, model.readingTone)
+            assertEquals(1L, platform.prefs.getLong("dark-mode", 0))
+            assertEquals(0L, platform.prefs.getLong("warm-paper", 1))
+            assertTrue(model.cards.all { it.history.isEmpty() })
+        }
     }
 
     @Test fun folioOpensFirstPagesWithinResultsAndClearsAnswersWhenTurning() {
@@ -492,6 +522,7 @@ class DesktopNotebookTest {
         ui.runOnIdle { model.foreground() }
         ui.waitUntil(10000) { model.cards.size == 1 }
         ui.onNodeWithTag("book:cs:false").performScrollTo().performClick()
+        ui.onNodeWithTag("book-more").performClick()
         ui.onNodeWithText("开始到期复习").performClick()
         ui.onNodeWithTag("check-answer").assertIsDisplayed().performClick()
         ui.onNodeWithTag("grade-wrong").assertIsDisplayed().performClick()
@@ -524,6 +555,14 @@ class DesktopNotebookTest {
         assertEquals(first.id, model.dueCards.single().id)
         assertEquals(List(7) { 0 }, reviewWeek(model.cards, model.today))
         assertEquals(listOf(0, 0, 0, 0, 0, 0, 1), reviewWeek(model.cards, model.today.plusDays(1)))
+        ui.onNodeWithTag("review-position").assertTextEquals("2 / 2")
+        ui.onNodeWithTag("check-answer").performClick()
+        ui.onNodeWithTag("grade-right").performClick()
+        ui.waitUntil(10000) { !model.busy && model.queue.isEmpty() }
+        ui.onNodeWithTag("review-complete").assertIsDisplayed()
+        ui.onNodeWithText("已复习 2 道题 · 今日待办已清空").assertExists()
+        ui.onNodeWithText("返回首页").performClick()
+        ui.runOnIdle { assertEquals(Page.HOME, model.page) }
     }
 
     @Test fun todayOpensOneDueCardAndReturnsToTheSortedList() {
