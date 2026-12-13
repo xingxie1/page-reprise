@@ -48,6 +48,7 @@ jobs:
           arch: x86_64
           profile: pixel_4
           disable-animations: true
+          emulator-options: -no-window -gpu ${{ matrix.layout == 'tablet' && 'swangle' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: |
             adb shell wm size ${{ matrix.size }}
             adb shell wm density ${{ matrix.density }}
