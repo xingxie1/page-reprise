@@ -37,7 +37,9 @@ class NotebookTest {
         try {
             screen.onNodeWithTag("auto-transcribe").performScrollTo().assertIsOff().performClick().assertIsOn()
             screen.runOnIdle { model.settings() }
-            screen.onNodeWithTag("auto-transcribe").performScrollTo().assertIsOn().performClick().assertIsOff()
+            // Keep the tap above the gesture bar on short landscape windows.
+            screen.onNodeWithTag("auto-transcribe-concept").performScrollTo()
+            screen.onNodeWithTag("auto-transcribe").assertIsDisplayed().assertIsOn().performClick().assertIsOff()
             screen.runOnIdle {
                 assertTrue(model.hasReadingKey)
                 model.newEditor("english")
@@ -86,7 +88,7 @@ class NotebookTest {
         val imageBounds = image.getUnclippedBoundsInRoot()
         val textBounds = text.getUnclippedBoundsInRoot()
         val contentBounds = reveal.getUnclippedBoundsInRoot()
-        if (contentBounds.right - contentBounds.left >= 700.dp) assertTrue(imageBounds.right <= textBounds.left)
+        if (contentBounds.right - contentBounds.left >= 510.dp) assertTrue(imageBounds.right <= textBounds.left)
         else assertTrue(imageBounds.bottom <= textBounds.top)
         screen.onNodeWithText(answer).assertDoesNotExist()
         reveal.performScrollTo().assertIsDisplayed().performClick()
@@ -195,7 +197,8 @@ class NotebookTest {
         screen.onNodeWithTag("save-card").assertIsDisplayed().performClick()
         screen.waitUntil(10000) { model.cards.any { it.body.title == title } }
         screen.activityRule.scenario.recreate()
-        screen.onNodeWithTag("book:math:false").performClick()
+        screen.onNodeWithTag("home-list").performScrollToNode(hasTestTag("book:math:false"))
+        screen.onNodeWithTag("book:math:false").assertIsDisplayed().performClick()
         screen.runOnIdle { screen.activity.model.message = "目录上方显示保存提示" }
         screen.onNodeWithText("目录上方显示保存提示").assertExists()
         if (screen.onAllNodesWithTag("book-directory").fetchSemanticsNodes().isNotEmpty()) {
