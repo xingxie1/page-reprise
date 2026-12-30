@@ -34,7 +34,7 @@ internal fun Review(model: StudyModel) {
         val side = if (wide) 30.dp else 10.dp
         val indexWidth = (maxWidth * .27f).coerceIn(246.dp, 300.dp)
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 74.dp else 60.dp).padding(horizontal = side),
+            Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 64.dp else 60.dp).padding(horizontal = side),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconButton(model::back, Modifier.semantics { contentDescription = "返回" }, enabled = !model.busy) {
                     ShelfIcon(ShelfGlyph.BACK, Modifier.size(20.dp))
@@ -45,8 +45,7 @@ internal fun Review(model: StudyModel) {
                 if (turn != null) {
                     Text("${model.reviewTotal - model.queue.size + 1} / ${model.reviewTotal}", Modifier.testTag("review-position"),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                    ReadingSettingsButton(model)
-                    IconButton({ showQueue = true }, Modifier.testTag("review-queue").semantics { contentDescription = "本轮清单" }) {
+                    if (!wide) IconButton({ showQueue = true }, Modifier.testTag("review-queue").semantics { contentDescription = "本轮清单" }) {
                         ShelfIcon(ShelfGlyph.LIST, Modifier.size(19.dp), colors.onSurfaceVariant)
                     }
                 }
@@ -61,11 +60,9 @@ internal fun Review(model: StudyModel) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     if (wide) {
                         Column(Modifier.fillMaxHeight().width(indexWidth).background(colors.surfaceContainerLow)) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 17.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text("复习清单", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text("剩余 ${model.queue.size} 题", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                            }
+                            Text("复习清单", Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            HorizontalDivider(color = colors.outlineVariant)
                             ReviewQueue(model, cards, Modifier.weight(1f))
                         }
                         VerticalDivider(color = colors.outlineVariant)
@@ -83,7 +80,7 @@ internal fun Review(model: StudyModel) {
                 }
             }
         }
-        if (showQueue && turn != null) AlertDialog(onDismissRequest = { showQueue = false }, title = { Text("本轮清单 · ${model.queue.size} 题") },
+        if (showQueue && turn != null) AlertDialog(onDismissRequest = { showQueue = false }, title = { Text("本轮清单") },
             text = { ReviewQueue(model, cards, Modifier.heightIn(max = 400.dp)) { showQueue = false } },
             confirmButton = { TextButton({ showQueue = false }) { Text("回到题目") } })
     }
@@ -91,8 +88,7 @@ internal fun Review(model: StudyModel) {
 
 @Composable
 private fun ReviewQueue(model: StudyModel, cards: Map<String, Card>, modifier: Modifier = Modifier, close: () -> Unit = {}) {
-    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(modifier.fillMaxWidth()) {
         items(model.queue, key = { it.card }) { entry ->
             val choose = { model.selectTurn(entry); close() }
             val card = cards[entry.card]
@@ -113,9 +109,9 @@ private fun ReviewPaper(model: StudyModel, card: Card, wide: Boolean) {
         card.body.pictures.all { model.media.file(it).isFile }
     }
     Column(Modifier.fillMaxSize()) {
-        if (card.body.readings != null) ReadingTools(model, card, mode, { mode = it }, showSettings = false)
+        ReadingTools(model, card, mode, { mode = it }, reviewing = true)
         FolioScroll(Modifier.weight(1f), rememberScrollState(), wide, mode == ReadingMode.BOTH) {
-            FolioHeading(card, model.today, wide)
+            FolioHeading(card, wide)
             ReadingQuestion(model, card, reveal, wide, mode, reviewing = true) { reveal = !reveal }
             if (!cached && !model.manual) Text("题干尚未完整下载，联网同步后再判分。", color = colors.onSurfaceVariant)
         }

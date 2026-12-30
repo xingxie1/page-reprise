@@ -3,12 +3,12 @@ package app.pagereprise
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -35,7 +35,7 @@ internal fun Card.timingLabel(today: LocalDate): String {
         due == null -> "已掌握"
         due < today -> "逾期 ${ChronoUnit.DAYS.between(due, today)} 天"
         due == today -> "今天到期"
-        else -> "${due.monthValue} 月 ${due.dayOfMonth} 日复习"
+        else -> "${due.monthValue}月${due.dayOfMonth}日复习"
     }
 }
 
@@ -45,34 +45,76 @@ internal fun Card.matchesQuestion(query: String): Boolean =
         body.pictures.any { body.reading(false, it)?.contains(query, ignoreCase = true) == true }
 
 @Composable
-internal fun QuestionRow(card: Card, today: LocalDate, modifier: Modifier = Modifier, active: Boolean = false,
-                         mixed: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun TodayColumns(today: LocalDate, modifier: Modifier, card: Card? = null) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.bodySmall
+    val subject = card?.subject
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (card == null) Text("题号与题目", Modifier.weight(1f), style = style, color = colors.onSurfaceVariant)
+        else QuestionTitle(card, Modifier.weight(1f))
+        Row(Modifier.width(176.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (subject != null) SubjectMark(subject)
+            Text(subject?.let(Subjects::name) ?: "科目", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        Text(card?.bookName ?: "题本", Modifier.width(86.dp), style = style, color = colors.onSurfaceVariant)
+        if (card == null) Text("复习时间", Modifier.width(112.dp), textAlign = TextAlign.End, style = style, color = colors.onSurfaceVariant)
+        else DueTime(card, today, Modifier.width(112.dp))
+    }
+}
+
+private val Card.bookName get() = if (plan.focus) "重点本" else "普通本"
+
+@Composable
+private fun DueTime(card: Card, today: LocalDate, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Text(card.timingLabel(today), modifier, textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall,
+        color = if (card.plan.due != today) colors.error else colors.onSurfaceVariant)
+}
+
+@Composable
+internal fun TodayRow(card: Card, today: LocalDate, wide: Boolean, enabled: Boolean, open: () -> Unit) {
+    val modifier = Modifier.fillMaxWidth().testTag("today-" + card.id)
+        .clickable(enabled = enabled, role = Role.Button, onClick = open)
+    if (wide) TodayColumns(today, modifier.heightIn(min = 60.dp).padding(vertical = 8.dp), card)
+    else Row(modifier.heightIn(min = 72.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        QuestionTitle(card, Modifier.weight(1f), Subjects.name(card.subject) + " · " + card.bookName)
+        DueTime(card, today, Modifier.widthIn(max = 102.dp))
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun QuestionTitle(card: Card, modifier: Modifier, caption: String = "", active: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val ink = if (active) colors.primary else colors.onSurface
     val topic = card.body.knowledgePoint.ifBlank { card.body.title }
-    val status = card.timingLabel(today)
-    val caption = if (mixed) listOf(Subjects.name(card.subject), status, if (card.plan.focus) "重点本" else "普通本").joinToString(" · ")
-        else if (card.conflict || card.plan.due == null) status else "$status · 连对 ${card.plan.streak} 次"
-    Row(modifier.fillMaxWidth().semantics { if (active || !mixed) selected = active }.clip(actionShape)
-        .background(if (active) colors.secondaryContainer else Color.Transparent)
-        .drawBehind { if (active) drawRect(colors.primary, size = Size(3.dp.toPx(), size.height)) }
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = if (mixed) 64.dp else 68.dp)
-        .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (mixed) SubjectMark(card.subject, spine = true)
-        else if (topic.isNotBlank()) Text(card.numberLabel.drop(1), Modifier.align(Alignment.Top).padding(top = 2.dp)
-            .clearAndSetSemantics { }, style = MaterialTheme.typography.labelMedium, color = if (active) ink else colors.onSurfaceVariant)
+    Row(modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (topic.isNotBlank()) Text(card.numberLabel.drop(1), Modifier.padding(top = 2.dp).clearAndSetSemantics { },
+            style = MaterialTheme.typography.labelMedium, color = if (active) ink else colors.onSurfaceVariant)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(topic.ifBlank { card.numberLabel }, Modifier.clearAndSetSemantics { text = AnnotatedString(card.label) },
                 color = ink, style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        when {
-            card.plan.due == null && !card.conflict -> ShelfIcon(ShelfGlyph.DONE, Modifier.size(15.dp), colors.onSurfaceVariant)
-            card.due(today) && card.plan.due != today -> Box(Modifier.size(6.dp).background(colors.error, CircleShape))
+            if (caption.isNotBlank()) Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+@Composable
+internal fun QuestionRow(card: Card, today: LocalDate, modifier: Modifier = Modifier, active: Boolean = false,
+                         mixed: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val caption = buildList {
+        if (mixed) add(Subjects.name(card.subject))
+        if (!card.due(today) || card.plan.due == today) add(card.timingLabel(today))
+        if (mixed && card.plan.focus) add(card.bookName)
+    }.joinToString(" · ")
+    QuestionTitle(card, modifier.fillMaxWidth().semantics { if (active || !mixed) selected = active }
+        .background(if (active) colors.secondaryContainer else Color.Transparent)
+        .drawBehind { if (active) drawRect(colors.primary, size = Size(3.dp.toPx(), size.height)) }
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = 66.dp).wrapContentHeight().padding(horizontal = 16.dp, vertical = 10.dp), caption, active)
 }
 
 @Composable

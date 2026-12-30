@@ -33,7 +33,7 @@ private fun ShelfTabButton(model: StudyModel, tab: ShelfTab, modifier: Modifier,
                            navigate: (() -> Unit) -> Unit = { it() }) {
     val colors = MaterialTheme.colorScheme
     val active = when (tab) {
-        ShelfTab.HOME -> model.page == Page.HOME
+        ShelfTab.HOME -> model.page == Page.HOME || model.page == Page.TODAY
         ShelfTab.BOOK -> model.page == Page.BOOK || (model.page == Page.EDITOR && !model.editor.concept)
         ShelfTab.STUDY -> model.page in listOf(Page.CONCEPTS, Page.CONCEPT_REVIEW, Page.CONCEPT_LIBRARY) ||
             (model.page == Page.EDITOR && model.editor.concept)
@@ -92,14 +92,14 @@ internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier, 
             model.lastSync == 0L -> "等待同步"
             else -> "已同步"
         }
-        if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        if (!compact && (model.page != Page.SETTINGS || model.session == null)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             ShelfIcon(ShelfGlyph.CLOUD, Modifier.size(17.dp), colors.onSurfaceVariant)
             Text(syncStatus, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
         HorizontalDivider(color = colors.outlineVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ navigate(model::settings) }, Modifier.weight(1f).semantics {
+            TextButton({ if (model.page != Page.SETTINGS) navigate(model::settings) }, Modifier.weight(1f).semantics {
                 if (compact) contentDescription = "设置"
             }, enabled = !model.busy, shape = actionShape, colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) {
                 ShelfIcon(ShelfGlyph.SETTINGS, Modifier.size(18.dp))
@@ -127,9 +127,9 @@ internal fun ShelfBottomNav(model: StudyModel) {
 
 @Composable
 internal fun RecordButton(model: StudyModel) {
-    Button(onClick = { model.newEditor(if (model.page == Page.BOOK) model.subject else "") },
+    TextButton(onClick = { model.newEditor(if (model.page == Page.BOOK) model.subject else "") },
         modifier = Modifier.testTag("new-card").heightIn(min = 42.dp), enabled = !model.busy, shape = actionShape,
-        contentPadding = PaddingValues(horizontal = 14.dp)) {
+        contentPadding = PaddingValues(horizontal = 6.dp)) {
         ShelfIcon(ShelfGlyph.ADD, Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))
         Text("录入错题")

@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -29,8 +28,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pagereprise.core.Subjects
 
-internal val shelfShape = RoundedCornerShape(12.dp)
-internal val actionShape = RoundedCornerShape(10.dp)
+internal val shelfShape = RoundedCornerShape(8.dp)
+internal val actionShape = RoundedCornerShape(7.dp)
 
 internal enum class ShelfGlyph(val path: String) {
     HOME("M3 10l9 -7 9 7v10H4V10 M9 20v-6h6v6"),
@@ -46,6 +45,7 @@ internal enum class ShelfGlyph(val path: String) {
     LIST("M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"),
     HISTORY("M3 12a9 9 0 1 1 1.5 5 M3 5v7h7 M12 7v5l3 2"),
     DONE("M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z m-4 9 3 3 5-6"),
+    SYNC("M20 4v5h-5 M4 20v-5h5 M5 9a8 8 0 0 1 14-2l1 2 M19 15a8 8 0 0 1-14 2l-1-2"),
     CLOUD("M6 17a4 4 0 0 1 0-8 6 6 0 0 1 11.5-1 4.5 4.5 0 0 1 4 4.5m-12 3 3 3 7-7"),
     MOON("M20 15a8.5 8.5 0 0 1-11-11 9 9 0 1 0 11 11z"),
     SUN("M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2m0-16-2 2M6 18l-2 2M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z"),
@@ -86,20 +86,13 @@ private val subjectAppearances = mapOf(
 )
 
 @Composable
-internal fun SubjectMark(key: String, spine: Boolean = false, small: Boolean = false) {
+internal fun SubjectMark(key: String, small: Boolean = false) {
     val appearance = subjectAppearances[key] ?: subjectAppearances.getValue("cs")
     val colors = MaterialTheme.colorScheme
     val tone = appearance.tone
     val icon = if (colors.night) androidx.compose.ui.graphics.lerp(tone, Color.White, .47f) else tone
     if (small) ShelfIcon(appearance.glyph, Modifier.size(17.dp), icon)
-    else if (spine) {
-        val shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 6.dp, bottomEnd = 6.dp)
-        Box(Modifier.size(27.dp, 32.dp).clip(shape).background(Brush.horizontalGradient(
-            0f to tone, .13f to androidx.compose.ui.graphics.lerp(tone, Color.Black, .19f), .22f to tone,
-            .52f to androidx.compose.ui.graphics.lerp(tone, Color.White, .17f), 1f to tone)), contentAlignment = Alignment.Center) {
-            ShelfIcon(appearance.glyph, Modifier.size(16.dp).offset(x = 1.dp), Color.White)
-        }
-    } else Box(Modifier.size(31.dp).background(tone.copy(alpha = if (colors.night) .2f else .115f), RoundedCornerShape(9.dp)),
+    else Box(Modifier.size(31.dp).background(tone.copy(alpha = if (colors.night) .2f else .115f), RoundedCornerShape(6.dp)),
         contentAlignment = Alignment.Center) {
         ShelfIcon(appearance.glyph, Modifier.size(17.dp), icon)
     }
@@ -113,7 +106,7 @@ internal fun ShelfMenu(expanded: Boolean, dismiss: () -> Unit, modifier: Modifie
 }
 
 @Composable
-internal fun SearchField(value: String, change: (String) -> Unit, hint: String, tag: String, modifier: Modifier = Modifier) {
+internal fun SearchField(value: String, change: (String) -> Unit, hint: String, tag: String, modifier: Modifier = Modifier, showHint: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
     var focused by remember { mutableStateOf(false) }
@@ -127,7 +120,7 @@ internal fun SearchField(value: String, change: (String) -> Unit, hint: String, 
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 ShelfIcon(ShelfGlyph.SEARCH, Modifier.size(17.dp), colors.onSurfaceVariant)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(hint, style = style, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (showHint && value.isEmpty()) Text(hint, style = style, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     input()
                 }
                 if (value.isNotEmpty()) IconButton({ change("") }, Modifier.size(44.dp).semantics { contentDescription = "清空搜索" }) {
@@ -196,19 +189,22 @@ internal fun SubjectMenu(keys: List<String>, current: String?, tag: String, allS
 }
 
 @Composable
-internal fun ShelfSwitch(label: String, detail: String, checked: Boolean, tag: String, change: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clip(shelfShape).background(if (checked) colors.surfaceVariant else colors.surface)
-        .border(1.dp, colors.outlineVariant, shelfShape).testTag(tag)
-        .toggleable(checked, role = Role.Switch, onValueChange = change).heightIn(min = 58.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+internal fun ShelfSwitch(label: String, checked: Boolean, tag: String, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(shelfShape).testTag(tag)
+        .toggleable(checked, role = Role.Switch, onValueChange = change).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.titleSmall)
-            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = null, thumbContent = if (checked) {
-            { ShelfIcon(ShelfGlyph.CHECK, Modifier.size(15.dp), colors.primary) }
-        } else null, colors = SwitchDefaults.colors(checkedThumbColor = colors.onPrimary, checkedTrackColor = colors.primary,
-            uncheckedThumbColor = colors.secondary, uncheckedTrackColor = colors.surfaceVariant, uncheckedBorderColor = colors.outline))
+        Text(label, Modifier.weight(1f))
+        SwitchTrack(checked)
+    }
+}
+
+@Composable
+internal fun SwitchTrack(checked: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val track by androidx.compose.animation.animateColorAsState(if (checked) colors.primary else colors.outline)
+    val offset by androidx.compose.animation.core.animateDpAsState(if (checked) 17.dp else 0.dp)
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.size(40.dp, 23.dp).background(track, shape).padding(3.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.offset(x = offset).size(17.dp).background(if (checked) colors.onPrimary else colors.surface, shape))
     }
 }

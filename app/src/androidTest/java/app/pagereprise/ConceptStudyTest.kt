@@ -87,7 +87,11 @@ class ConceptStudyTest {
             ui.waitUntil(12000) { model.conceptDraw?.id != first.id }
             assertTrue(model.concepts.filter { c -> notes.any { it.id == c.id } }.all { it.lastReview == null })
             val active = requireNotNull(model.conceptDraw)
+            val cue = ui.onNodeWithTag("recall-prompt").fetchSemanticsNode().boundsInRoot
+            val paper = ui.onNodeWithTag("concept-study-card").fetchSemanticsNode().boundsInRoot
+            assertTrue(cue.left < paper.left + paper.width / 4 && cue.top < paper.top + paper.height / 4)
             ui.onNodeWithText("显示内容").performClick()
+            assertEquals(cue, ui.onNodeWithTag("recall-prompt").fetchSemanticsNode().boundsInRoot)
             val grade = ui.onNodeWithText("记住")
             val initialBounds = grade.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             ui.waitUntil(12000) { ui.onAllNodesWithText("末段核对").fetchSemanticsNodes().isNotEmpty() }

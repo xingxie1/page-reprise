@@ -80,7 +80,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
     val filters: @Composable () -> Unit = {
         SlidingTabs(BookFilter.entries.map { it.label }, filter.ordinal, turn, if (nextBook == null) filterTurn.target else 0,
             Modifier.fillMaxWidth().then(filterSwipe).testTag("book-filters"), tag = { "filter:" + BookFilter.entries[it].label },
-            onSelect = { if (nextBook == null) filterTurn.select(filter.ordinal, it) }, underline = true)
+            onSelect = { if (nextBook == null) filterTurn.select(filter.ordinal, it) })
     }
     Box(Modifier.fillMaxSize().testTag("book-pages")) {
         Column(Modifier.fillMaxSize()) {
@@ -89,7 +89,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                     val full = maxWidth >= 825.dp
                     val actions = wide && maxWidth >= 715.dp
                     val subjectWidth = if (wide) 210.dp else (maxWidth - 228.dp).coerceAtLeast(74.dp)
-                    Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 74.dp else 59.dp).onNotebookSwipe(bookTurn, bookIndex, 1)
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 64.dp else 59.dp).onNotebookSwipe(bookTurn, bookIndex, 1)
                         .padding(horizontal = if (wide) 20.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 2.dp)) {
                         if (wide) IconButton(toggleRail, Modifier.testTag("toggle-rail").semantics {
@@ -99,7 +99,8 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                         } else IconButton(model::back, Modifier.semantics { contentDescription = "返回" }) { ShelfIcon(ShelfGlyph.BACK) }
                         SubjectPicker(model.subjects, model.subject, "book-subject", { model.openBook(it, page.focus) },
                             small = !full, wrap = !wide, modifier = Modifier.widthIn(max = subjectWidth))
-                        SlidingTabs(listOf("普通本", "重点本"), bookIndex, bookTurn, bookTurn.target, Modifier.testTag("book-switcher"),
+                        if (wide) VerticalDivider(Modifier.height(21.dp), color = colors.outlineVariant)
+                        SlidingTabs(listOf("普通本", "重点本"), bookIndex, bookTurn, bookTurn.target, Modifier.width(122.dp).testTag("book-switcher"),
                             tag = { "choose-book:" + (it == 1) }, onSelect = { bookTurn.select(bookIndex, it) })
                         Spacer(Modifier.weight(1f))
                         if (actions) {
@@ -197,7 +198,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
 
 @Composable
 private fun BookSearch(query: String, change: (String) -> Unit, modifier: Modifier = Modifier) {
-    SearchField(query, change, "搜索题号、知识点或题干", "book-search", modifier)
+    SearchField(query, change, "搜索题号、知识点或题干", "book-search", modifier, showHint = false)
 }
 
 @Composable
@@ -238,7 +239,7 @@ private fun BookIndex(today: LocalDate, rows: List<Card>, selectedId: String?, p
         if (i >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == i }) list.scrollToItem(i)
     }
     LazyColumn(Modifier.fillMaxWidth().then(if (embedded) Modifier.fillMaxHeight() else Modifier).testTag(if (embedded) "book-list" else "book-index"),
-        state = list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        state = list, contentPadding = PaddingValues(vertical = 6.dp)) {
         items(rows, key = { it.id }) { card ->
             QuestionRow(card, today, Modifier.testTag("book-item:" + card.id), active = card.id == selectedId) { pick(card.id) }
         }

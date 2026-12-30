@@ -44,7 +44,7 @@ internal fun Details(model: StudyModel, card: Card, widePreview: Boolean = false
     val colors = MaterialTheme.colorScheme
     var mode by rememberSaveable(card.id) { mutableStateOf(ReadingMode.TEXT) }
     val details: @Composable ColumnScope.() -> Unit = {
-        if (folio) FolioHeading(card, model.today, widePreview)
+        if (folio) FolioHeading(card, widePreview)
         else Heading("题目详情", status(card))
         if (card.conflict) Sheet(Modifier.fillMaxWidth()) {
             Heading("请核对双端记录", "请选择保留的结果；核对前该题不计入待办。")

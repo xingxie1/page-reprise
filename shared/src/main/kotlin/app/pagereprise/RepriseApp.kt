@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.pagereprise.core.*
 
 @Composable
@@ -60,16 +61,17 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
         Box(Modifier.fillMaxSize()) {
             val background = if (model.viewedPhoto == null) Modifier else Modifier.clearAndSetSemantics { }
             Scaffold(modifier = background, containerColor = colors.background, contentColor = colors.onBackground, snackbarHost = {
-                val clearance = when { study || model.page == Page.REVIEW -> 88.dp; model.page == Page.BOOK -> 60.dp; else -> 0.dp }
+                val clearance = when { study || editing || model.page == Page.REVIEW -> 88.dp; model.page == Page.BOOK -> 60.dp; else -> 0.dp }
                 SnackbarHost(snacks, Modifier.padding(bottom = clearance))
             }) { padding ->
                 BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding()) {
                     val root = model.page in listOf(Page.HOME, Page.BOOK, Page.CONCEPTS, Page.CONCEPT_REVIEW)
-                    val rail = (root || editing) && maxWidth >= 840.dp
+                    val standalone = model.page == Page.TODAY || model.page == Page.SETTINGS
+                    val rail = (root || editing || standalone) && maxWidth >= 840.dp
                     val wideBook = book && maxWidth >= 700.dp
                     val bookIndexWidth = (maxWidth * .26f).coerceIn(246.dp, 300.dp)
                     val compact = maxWidth < 1060.dp
-                    val railWidth = if (compact) 78.dp else 190.dp
+                    val railWidth = if (compact) 78.dp else 176.dp
                     val bottom = model.page == Page.HOME && !rail && maxHeight >= 540.dp
                     Row(Modifier.fillMaxSize()) {
                         if (wideBook) {
@@ -80,7 +82,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                         } else if (rail) ShelfRail(model, compact, Modifier.width(railWidth), guardEditor)
                         Column(Modifier.weight(1f)) {
                             if (editing) EditorToolbar(model, navigateBack)
-                            else if (!study && !conceptLibrary && !book && model.page != Page.REVIEW) {
+                            else if (!standalone && !study && !conceptLibrary && !book && model.page != Page.REVIEW) {
                                 Row(Modifier.fillMaxWidth().heightIn(min = if (rail) 78.dp else 58.dp)
                                     .padding(horizontal = if (rail) 34.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (model.page != Page.HOME) TextButton(onClick = navigateBack, enabled = !model.busy) { Text("‹ 返回") }
@@ -95,11 +97,9 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                         ShelfIcon(ShelfGlyph.SETTINGS)
                                     }
                                     if (root) RecordButton(model) else Text(when (model.page) {
-                                        Page.SETTINGS -> "账号与数据"
                                         Page.ISSUES -> "待核对"
                                         Page.CONCEPT_DETAIL -> "知识点详情"
                                         Page.CONCEPT_TRASH -> "知识点回收站"
-                                        Page.TODAY -> "今日复习"
                                         Page.TRASH -> Subjects.name(model.subject) + " · 回收站"
                                         else -> Subjects.name(model.subject) + if (model.focus) " · 重点错题本" else " · 普通错题本"
                                     }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
@@ -112,7 +112,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 when (model.page) {
                                     Page.HOME -> Home(model, rail)
-                                    Page.TODAY -> TodayScreen(model, todayList)
+                                    Page.TODAY -> TodayScreen(model, todayList, rail)
                                     Page.BOOK -> Book(model, bookTurn, wideBook, bookIndexWidth, expanded, { expanded = !expanded },
                                         wideBook && focusMode, { focusMode = !focusMode })
                                     Page.REVIEW -> Review(model)
@@ -126,7 +126,7 @@ fun RepriseApp(model: StudyModel, platformDialogs: @Composable () -> Unit = {}) 
                                         else if (model.ready) LaunchedEffect(model.selected) { model.back() }
                                     }
                                     Page.EDITOR -> EditorScreen(model)
-                                    Page.SETTINGS -> Settings(model)
+                                    Page.SETTINGS -> Settings(model, rail)
                                     Page.ISSUES -> IssueBooks(model)
                                     Page.TRASH -> TrashScreen(model)
                                 }
@@ -177,31 +177,49 @@ internal fun Sheet(modifier: Modifier = Modifier, content: @Composable ColumnSco
 }
 
 @Composable
-private fun TodayScreen(model: StudyModel, list: LazyListState) {
+internal fun PageTitle(model: StudyModel, label: String, rail: Boolean, action: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (rail) 74.dp else 60.dp)
+        .padding(start = if (rail) 0.dp else 8.dp, end = if (rail) 0.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!rail) IconButton(model::back, Modifier.semantics { contentDescription = "返回" }, enabled = !model.busy) {
+            ShelfIcon(ShelfGlyph.BACK, Modifier.size(20.dp))
+        }
+        Text(label, Modifier.weight(1f), fontSize = if (rail) 23.sp else 18.sp, fontWeight = FontWeight.Bold)
+        action()
+    }
+}
+
+@Composable
+private fun TodayScreen(model: StudyModel, list: LazyListState, rail: Boolean) {
     val due = model.dueCards
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxSize().padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("今日清单", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(if (model.waitingForLibrary) "正在等候题库数据" else "共 ${due.size} 题 · 按录入时间",
-                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                if (due.isNotEmpty()) Button(model::startToday, enabled = !model.busy, shape = actionShape) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val wide = maxWidth >= 700.dp
+        val inset = if (rail) 0.dp else if (maxWidth < 360.dp) 14.dp else 17.dp
+        Column(Modifier.widthIn(max = 920.dp).fillMaxSize().padding(horizontal = if (rail) 36.dp else 0.dp)) {
+            PageTitle(model, "今日清单", rail) {
+                if (due.isNotEmpty()) Button(model::startToday, enabled = !model.busy, shape = actionShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Text("开始复习")
                     Spacer(Modifier.width(8.dp))
                     ShelfIcon(ShelfGlyph.ARROW, Modifier.size(16.dp))
                 }
             }
             HorizontalDivider(color = colors.outlineVariant)
-            if (due.isEmpty() && !model.waitingForLibrary) EmptyShelf(ShelfGlyph.DONE, "今天的复习已完成")
-            else LazyColumn(Modifier.fillMaxSize().testTag("today-list"), state = list,
-                contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                items(due, key = { it.id }) { card ->
-                    QuestionRow(card, model.today, Modifier.testTag("today-" + card.id), mixed = true, enabled = !model.busy) {
-                        model.reviewToday(card)
+            when {
+                due.isEmpty() && model.waitingForLibrary -> EmptyShelf(ShelfGlyph.CLOUD, "正在等候题库数据")
+                due.isEmpty() -> {
+                    val next = model.cards.mapNotNull { it.plan.due }.filter { it > model.today }.minOrNull()
+                    EmptyShelf(ShelfGlyph.DONE, "今天的复习已完成", next?.let { "下次复习　${it.monthValue}月${it.dayOfMonth}日" }.orEmpty()) {
+                        TextButton(model::openConcepts) { Text("复习知识点") }
+                    }
+                }
+                else -> {
+                    if (wide) TodayColumns(model.today, Modifier.padding(horizontal = inset, vertical = 10.dp))
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = inset).testTag("today-list"), state = list) {
+                        items(due, key = { it.id }) { card ->
+                            TodayRow(card, model.today, wide, !model.busy) { model.reviewToday(card) }
+                        }
                     }
                 }
             }

@@ -74,25 +74,43 @@ internal enum class ReadingMode(val label: String) { TEXT("题目"), IMAGE("原�
 
 @Composable
 internal fun ReadingTools(model: StudyModel, card: Card, mode: ReadingMode, change: (ReadingMode) -> Unit,
-                          focusMode: Boolean = false, toggleFocus: (() -> Unit)? = null, showSettings: Boolean = true,
+                          focusMode: Boolean = false, toggleFocus: (() -> Unit)? = null, reviewing: Boolean = false,
                           actions: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val hasText = card.body.readings?.let { it.questions.isNotEmpty() || it.answers.isNotEmpty() } == true
-    if (!hasText && actions == null && toggleFocus == null && card.body.title.isBlank()) return
+    val folio = actions != null || reviewing
+    if (!hasText && !folio && card.body.title.isBlank()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 540.dp
-        Row(Modifier.fillMaxWidth().heightIn(min = if (wide) 63.dp else 52.dp).padding(horizontal = if (wide) 24.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            if (hasText) Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                ReadingMode.entries.forEach { choice -> ReadingTab(choice.label, "read-mode-" + choice.name, mode == choice) { change(choice) } }
+        val inset = if (wide) (maxWidth * .065f).coerceIn(26.dp, 60.dp) else 22.dp
+        val narrowTabs = hasText && maxWidth < 580.dp && folio
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.widthIn(max = 866.dp).fillMaxWidth().heightIn(min = if (wide) 64.dp else 52.dp)
+                .padding(start = inset, end = inset - 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (folio) {
+                    Text("第 " + card.numberLabel.drop(1) + " 题", style = MaterialTheme.typography.labelLarge, color = colors.primary, maxLines = 1)
+                    if (reviewing) Text(Subjects.name(card.subject), Modifier.weight(1f, fill = false).padding(start = 10.dp),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(12.dp))
+                }
+                if (hasText && !narrowTabs) ReadingModes(mode, change)
+                Spacer(Modifier.weight(1f))
+                ReadingSettingsButton(model)
+                if (toggleFocus != null) IconButton(toggleFocus, Modifier.testTag("focus-mode").semantics {
+                    contentDescription = if (focusMode) "退出专注阅读" else "专注阅读"
+                }) { ShelfIcon(if (focusMode) ShelfGlyph.SHRINK else ShelfGlyph.EXPAND, Modifier.size(18.dp), colors.onSurfaceVariant) }
+                actions?.invoke()
             }
-            Spacer(Modifier.weight(1f))
-            if (showSettings) ReadingSettingsButton(model)
-            if (toggleFocus != null) IconButton(toggleFocus, Modifier.testTag("focus-mode").semantics {
-                contentDescription = if (focusMode) "退出专注阅读" else "专注阅读"
-            }) { ShelfIcon(if (focusMode) ShelfGlyph.SHRINK else ShelfGlyph.EXPAND, Modifier.size(18.dp), colors.onSurfaceVariant) }
-            actions?.invoke()
+            if (narrowTabs) Box(Modifier.fillMaxWidth().padding(start = inset)) { ReadingModes(mode, change) }
         }
+    }
+}
+
+@Composable
+private fun ReadingModes(mode: ReadingMode, change: (ReadingMode) -> Unit) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        ReadingMode.entries.forEach { choice -> ReadingTab(choice.label, "read-mode-" + choice.name, mode == choice) { change(choice) } }
     }
 }
 
@@ -103,7 +121,7 @@ internal fun FolioScroll(modifier: Modifier, scroll: ScrollState, wide: Boolean,
         val width = if (comparison) 1050.dp else 866.dp
         val side = if (wide) (maxWidth * .065f).coerceIn(26.dp, 60.dp) else 22.dp
         Box(Modifier.fillMaxSize().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = width).fillMaxWidth().padding(start = side, end = side, top = 16.dp, bottom = 30.dp),
+            Column(Modifier.widthIn(max = width).fillMaxWidth().padding(start = side, end = side, top = 6.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
         }
     }
@@ -162,25 +180,7 @@ internal fun ReadingSettingsButton(model: StudyModel) {
 }
 
 @Composable
-internal fun FolioHeading(card: Card, today: java.time.LocalDate, wide: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("第 " + card.numberLabel.drop(1) + " 题", style = MaterialTheme.typography.labelLarge, color = colors.primary, maxLines = 1)
-        VerticalDivider(Modifier.height(14.dp), color = colors.outlineVariant)
-        Text(Subjects.name(card.subject) + if (wide && card.plan.focus) " · 重点本" else "",
-            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val late = card.due(today) && card.plan.due != today
-        val urgent = late || card.conflict
-        Text(card.timingLabel(today), Modifier.background(when {
-            urgent -> colors.errorContainer
-            card.due(today) -> colors.secondaryContainer
-            else -> colors.surfaceContainer
-        }, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
-            color = if (urgent) colors.error else if (card.due(today)) colors.primary else colors.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium)
-    }
-    HorizontalDivider(color = colors.outlineVariant)
+internal fun FolioHeading(card: Card, wide: Boolean) {
     val title = card.readingTitle()
     if (title.isNotBlank()) Text(title, fontSize = if (wide) 29.sp else 24.sp, lineHeight = if (wide) 42.sp else 35.sp,
         fontWeight = FontWeight.SemiBold, fontFamily = conceptHeadingFont)
@@ -222,12 +222,10 @@ internal fun ReadingQuestion(model: StudyModel, card: Card, reveal: Boolean, wid
             ReadingSide(model, card, false, selected, wide, folio, size, choiceCopy)
             if (reviewing && !reveal) return@Column
             val answerLabel = if (reveal) "收起答案与错因" else "核对答案与错因"
-            if (folio && !reviewing) Column(Modifier.padding(top = 10.dp)) {
+            if (folio && !reviewing) Column {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                TextButton(toggle, Modifier.fillMaxWidth().heightIn(min = 58.dp), shape = actionShape,
+                TextButton(toggle, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = actionShape,
                     contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    ShelfIcon(ShelfGlyph.BOOK, Modifier.size(18.dp))
-                    Spacer(Modifier.width(9.dp))
                     Text(answerLabel, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     ShelfIcon(if (reveal) ShelfGlyph.UP else ShelfGlyph.DOWN, Modifier.size(18.dp))
                 }

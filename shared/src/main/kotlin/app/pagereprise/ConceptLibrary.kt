@@ -73,7 +73,7 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
     Column(modifier.padding(horizontal = if (search == null) 13.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 15.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             if (search == null) Text("知识点目录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("${entries.size} 条", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            else Text("${entries.size} 条", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
         LazyColumn(Modifier.fillMaxSize().testTag("concept-library"), state = list, contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -91,14 +91,14 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         val subject = Subjects.name(item.subject)
                         val mixedSubjects = model.conceptSubject == null
-                        SubjectMark(item.subject)
+                        if (search != null) SubjectMark(item.subject)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 color = if (active) colors.primary else colors.onSurface,
                                 style = MaterialTheme.typography.bodyMedium)
-                            val info = if (search != null) recallSummary(item) else item.body.source
-                            val detail = listOf(if (mixedSubjects) subject else "", info, if (item.conflict) "待核对" else "")
+                            val info = if (search != null) recallSummary(item) else ""
+                            val detail = listOf(if (mixedSubjects && search != null) subject else "", info, if (item.conflict) "待核对" else "")
                                 .filter(String::isNotBlank).distinct().joinToString(" · ")
                             if (detail.isNotEmpty()) Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

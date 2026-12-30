@@ -107,11 +107,14 @@ class DesktopNotebookTest {
 
     @Test fun knowledgeNotesUseTheirOwnDraftsImagesSubjectsAndReviewFeedback() {
         ui.onNodeWithTag("open-concepts").performClick()
-        ui.onNodeWithText("知识点复习").assertIsDisplayed()
-        ui.onNodeWithTag("concept-scope").assertTextContains("全部科目")
+        ui.onNodeWithText("知识点复习").assertDoesNotExist()
+        ui.onNodeWithTag("concept-library").assertDoesNotExist()
+        ui.onNodeWithTag("concept-scope").assertDoesNotExist()
+        ui.onNodeWithTag("concept-more").performClick()
         ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:all").assertIsSelected()
         ui.onNodeWithTag("concept-scope:cs-os").performClick()
+        ui.onNodeWithTag("concept-more").performClick()
         ui.onNodeWithTag("new-concept").performClick()
         ui.onNodeWithTag("auto-transcribe-concept").assertIsOff()
         paste(0x228822)
@@ -123,18 +126,23 @@ class DesktopNotebookTest {
         ui.runOnIdle { model.correctReading(ReadingPage(false, photos.first()), "互斥和循环等待") }
         ui.onNodeWithText("暂存草稿").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { !model.busy && model.page == Page.CONCEPTS }
+        ui.onNodeWithTag("concept-directory").performClick()
         ui.onNodeWithText("继续录入 · 死锁的条件").performScrollTo().performClick()
         ui.onNodeWithTag("save-card").assertIsDisplayed().performClick()
         ui.waitUntil(10000) { !model.busy && model.concepts.size == 1 }
         val note = model.concepts.single()
+        ui.onNodeWithTag("concept-more").performClick()
         ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:math").performClick()
         ui.onNodeWithTag("empty-add-concept").assertIsDisplayed()
         ui.onNodeWithTag("concept-draw").assertDoesNotExist()
+        ui.onNodeWithTag("concept-more").performClick()
         ui.onNodeWithTag("concept-scope").performClick()
         ui.onNodeWithTag("concept-scope:all").performClick()
         ui.waitUntil(10000) { model.page == Page.CONCEPT_REVIEW }
         ui.onNodeWithText("互斥和循环等待").assertDoesNotExist()
+        ui.onNodeWithTag("concept-library").assertDoesNotExist()
+        ui.onNodeWithTag("concept-directory").performClick()
         val directory = ui.onNodeWithTag("concept-library").fetchSemanticsNode().boundsInRoot
         val paper = ui.onNodeWithTag("concept-study-card").fetchSemanticsNode().boundsInRoot
         assertTrue(directory.right <= paper.left)
@@ -163,6 +171,7 @@ class DesktopNotebookTest {
         search.assertTextContains("循环等待")
         ui.onNodeWithText("‹ 返回").performClick()
         ui.onNodeWithTag("concept-originals").assertIsSelected()
+        ui.onNodeWithTag("concept-directory").performClick()
         val draw = model.conceptDraw!!
         ui.onNodeWithText("忘记").performClick()
         ui.waitUntil(10000) { !model.busy && model.concepts.single().forgotten == 1 }
@@ -455,11 +464,16 @@ class DesktopNotebookTest {
     @Test fun editorKeepsActionsVisibleAndProtectsNotesWhenNavigating() {
         ui.onNodeWithTag("new-card").performClick()
         ui.onNodeWithTag("nav-BOOK").assertIsSelected()
+        ui.onNodeWithText("请先添加题干图或文字").assertDoesNotExist()
+        ui.onNodeWithText("有图片时可留空").assertDoesNotExist()
+        ui.onNodeWithText("手动输入").performClick()
+        ui.onNodeWithTag("question-text").assertIsFocused()
         val prompt = ui.onNodeWithText("添加题干图").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val answer = ui.onNodeWithText("添加答案图").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(prompt.right < answer.left)
         assertEquals(prompt.top, answer.top)
         val save = ui.onNodeWithTag("save-card").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(save.top > answer.bottom)
         ui.onNodeWithTag("editor-source").performScrollTo().performTextInput("习题 3.2")
         assertEquals(save, ui.onNodeWithTag("save-card").fetchSemanticsNode().boundsInRoot)
         val draft = model.editor.draft
@@ -572,7 +586,11 @@ class DesktopNotebookTest {
         runBlocking { platform.store.merge(model.owner, listOf(next, old), true) }
         ui.runOnIdle { model.foreground() }
         ui.waitUntil(10000) { model.dueCards.size == 2 }
+        ui.onNodeWithText("我的错题本").assertIsDisplayed()
+        ui.onNodeWithText("知识点库").assertDoesNotExist()
+        ui.onNodeWithText("今日待复习").assertDoesNotExist()
         ui.onNodeWithTag("open-today").performClick()
+        ui.onNodeWithText("按录入时间", substring = true).assertDoesNotExist()
         assertEquals(listOf(old.id, next.id), model.dueCards.map { it.id })
         ui.onNodeWithTag("today-" + old.id).performClick()
         ui.onNodeWithTag("check-answer").assertIsDisplayed().performClick()

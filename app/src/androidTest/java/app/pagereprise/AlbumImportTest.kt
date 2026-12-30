@@ -81,6 +81,11 @@ class AlbumImportTest {
             if (narrow) assertTrue(question.bottom < answer.top) else assertTrue(question.right < answer.left)
             val save = ui.onNodeWithTag("save-card").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             select("添加题干图", stem) { model.editor.body.pictures.size == 2 && !model.busy }
+            if (narrow) {
+                val add = ui.onNodeWithTag("import-answer").getUnclippedBoundsInRoot()
+                val field = ui.onNodeWithTag("question-text").getUnclippedBoundsInRoot()
+                assertTrue(add.bottom < field.top)
+            }
             val pictures = model.editor.body.pictures
             assertNotEquals(pictures[0], pictures[1])
             select("添加答案图", Intent().setData(second)) { model.editor.body.answers.size == 1 && !model.busy }
@@ -91,11 +96,12 @@ class AlbumImportTest {
             assertEquals(1, model.editor.body.answers.size)
             ui.runOnIdle { model.home() }
             ui.onNodeWithTag("open-concepts").performClick()
-            ui.onNodeWithText("知识点复习").assertIsDisplayed()
+            ui.onNodeWithText("知识点复习").assertDoesNotExist()
+            ui.onNodeWithTag("concept-more").performClick()
             ui.onNodeWithTag("concept-scope").performClick()
             ui.onNodeWithTag("concept-scope:all").assertIsSelected()
             ui.onNodeWithTag("concept-scope:cs-net").performClick()
-            studyMenu()
+            ui.onNodeWithTag("concept-more").performClick()
             ui.onNodeWithTag("new-concept").performClick()
             ui.onNodeWithTag("auto-transcribe-concept").assertIsOff()
             select("添加知识点图片", stem) { model.editor.body.pictures.size == 2 && !model.busy }
@@ -118,8 +124,13 @@ class AlbumImportTest {
             }
             ui.onNodeWithText("显示内容").assertIsDisplayed().performClick()
             val draw = requireNotNull(model.conceptDraw).id
-            if (narrow) ui.onNodeWithTag("concept-library").assertDoesNotExist()
-            else ui.onNodeWithTag("concept-library").assertIsDisplayed()
+            ui.onNodeWithTag("concept-library").assertDoesNotExist()
+            if (!narrow) {
+                ui.onNodeWithTag("concept-directory").performClick()
+                ui.onNodeWithTag("concept-library").assertIsDisplayed()
+                ui.onNodeWithTag("concept-directory").performClick()
+                ui.onNodeWithTag("concept-library").assertDoesNotExist()
+            }
             studyMenu()
             ui.onNodeWithTag("open-library").performClick()
             ui.onNodeWithTag("concept-library").assertIsDisplayed()
@@ -139,10 +150,12 @@ class AlbumImportTest {
                 ui.waitUntil(10000) { !model.busy && model.conceptDraw?.remembered == true }
                 assertEquals(expectedWeight, model.concepts.single { it.id == picked.id }.baseWeight, 0.0)
             }
+            ui.onNodeWithTag("concept-more").performClick()
             ui.onNodeWithTag("concept-scope").performClick()
             ui.onNodeWithTag("concept-scope:cs-net").assertIsSelected()
             ui.onNodeWithTag("concept-scope:all").performClick()
-            ui.onNodeWithTag("concept-scope").assertTextContains("全部科目", substring = true)
+            ui.onNodeWithTag("concept-scope").assertDoesNotExist()
+            assertNull(model.conceptSubject)
             assertEquals(cardsBefore, model.cards)
         } finally { images.forEach { resolver.delete(it, null, null) } }
     }

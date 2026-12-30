@@ -2,6 +2,8 @@ package app.pagereprise
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -89,19 +91,23 @@ internal fun ChoiceGrid(choices: QuestionChoices, size: Int, selected: Char?, an
                 val fill = when {
                     wrong -> colors.errorContainer
                     marked -> colors.secondaryContainer
-                    else -> colors.surface.copy(alpha = .24f)
+                    else -> Color.Transparent
                 }
                 Box(Modifier.clip(actionShape).background(fill)
-                    .border(1.dp, if (marked) color else colors.outlineVariant, actionShape).testTag("choice-$letter")
+                    .testTag("choice-$letter")
                     .semantics {
                         contentDescription = "$letter  " + content.replace("$", "")
                         if (right) stateDescription = "正确答案"
                         else if (wrong) stateDescription = "已选，答案不符"
                     }.selectable(selected == letter, enabled = !revealed, role = Role.RadioButton) { choose(letter) })
                 CompositionLocalProvider(LocalContentColor provides if (marked) color else colors.onSurface) {
-                    Row(Modifier.clearAndSetSemantics { }.padding(horizontal = 11.dp, vertical = 9.dp),
+                    Row(Modifier.clearAndSetSemantics { }.padding(horizontal = 7.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(letter.toString(), color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Box(Modifier.sizeIn(minWidth = 23.dp, minHeight = 23.dp).border(1.dp, color, CircleShape)
+                            .background(if (selected == letter) color else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(letter.toString(), color = if (selected == letter) colors.background else color,
+                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
                         Box(Modifier.weight(1f)) { ReadingMarkdown(content, size) }
                         Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
                             if (marked && (answer != null || !revealed))
