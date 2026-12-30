@@ -20,11 +20,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import app.pagereprise.core.Subjects
 
@@ -106,12 +112,34 @@ internal fun ShelfMenu(expanded: Boolean, dismiss: () -> Unit, modifier: Modifie
 }
 
 @Composable
-internal fun SearchField(value: String, change: (String) -> Unit, hint: String, tag: String, modifier: Modifier = Modifier, showHint: Boolean = true) {
+internal fun BookLabel(label: String, style: TextStyle, width: Dp, color: Color = style.color) {
+    val measurer = rememberTextMeasurer()
+    val available = with(LocalDensity.current) { width.roundToPx() }
+    val fitted = remember(measurer, label, style, available) {
+        // Android's font scaling is nonlinear. Measure each candidate using the active typeface.
+        val bounds = Constraints(maxWidth = (available - 1).coerceAtLeast(1))
+        var candidate = style
+        while (candidate.fontSize.value > 5f && measurer.measure(label, candidate,
+                softWrap = false, maxLines = 1, constraints = bounds).didOverflowWidth) {
+            candidate = candidate.copy(fontSize = (candidate.fontSize.value - .5f).sp, letterSpacing = 0.sp)
+        }
+        candidate
+    }
+    Text(label, style = fitted, color = color, maxLines = 1, softWrap = false)
+}
+
+@Composable
+internal fun BookActionLabel(label: String) {
+    BoxWithConstraints { BookLabel(label, LocalTextStyle.current, maxWidth) }
+}
+
+@Composable
+internal fun SearchField(value: String, change: (String) -> Unit, description: String, tag: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
     var focused by remember { mutableStateOf(false) }
     BasicTextField(value, change, modifier.fillMaxWidth().testTag(tag).onFocusChanged { focused = it.isFocused }
-        .semantics { contentDescription = hint }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        .semantics { contentDescription = description }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         textStyle = style.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
         decorationBox = { input ->
             Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(actionShape).background(colors.surface)
@@ -120,7 +148,6 @@ internal fun SearchField(value: String, change: (String) -> Unit, hint: String, 
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 ShelfIcon(ShelfGlyph.SEARCH, Modifier.size(17.dp), colors.onSurfaceVariant)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (showHint && value.isEmpty()) Text(hint, style = style, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     input()
                 }
                 if (value.isNotEmpty()) IconButton({ change("") }, Modifier.size(44.dp).semantics { contentDescription = "清空搜索" }) {

@@ -88,14 +88,16 @@ internal fun ShelfRail(model: StudyModel, compact: Boolean, modifier: Modifier, 
         val syncStatus = when {
             model.session == null -> "本机试用"
             model.syncing -> "正在同步"
+            model.syncFailed -> "同步失败"
             model.pending > 0 -> "待上传 ${model.pending} 项"
             model.lastSync == 0L -> "等待同步"
             else -> "已同步"
         }
         if (!compact && (model.page != Page.SETTINGS || model.session == null)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            ShelfIcon(ShelfGlyph.CLOUD, Modifier.size(17.dp), colors.onSurfaceVariant)
-            Text(syncStatus, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            val tint = if (model.syncFailed) colors.error else colors.onSurfaceVariant
+            ShelfIcon(ShelfGlyph.CLOUD, Modifier.size(17.dp), tint)
+            Text(syncStatus, style = MaterialTheme.typography.labelMedium, color = tint)
         }
         HorizontalDivider(color = colors.outlineVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -132,6 +134,6 @@ internal fun RecordButton(model: StudyModel) {
         contentPadding = PaddingValues(horizontal = 6.dp)) {
         ShelfIcon(ShelfGlyph.ADD, Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))
-        Text("录入错题")
+        BookActionLabel("录入错题")
     }
 }

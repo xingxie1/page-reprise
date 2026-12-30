@@ -63,7 +63,7 @@ internal fun Settings(model: StudyModel, rail: Boolean) {
                         val last = if (model.lastSync > 0) {
                             val stamp = Instant.ofEpochMilli(model.lastSync).atZone(StudyDays.zone)
                             val format = if (stamp.year == model.today.year) "M月d日 HH:mm" else "yyyy年M月d日 HH:mm"
-                            "上次同步 " + stamp.format(DateTimeFormatter.ofPattern(format))
+                            "上次成功同步 " + stamp.format(DateTimeFormatter.ofPattern(format))
                         } else "尚未完成首次同步"
                         SettingRow(auth.email, last) {
                             TextButton(onClick = model::sync, enabled = !model.syncing) {
@@ -72,7 +72,7 @@ internal fun Settings(model: StudyModel, rail: Boolean) {
                                 Text(if (model.syncing) "同步中" else "立即同步")
                             }
                         }
-                        if (!model.syncing && model.syncText.isNotBlank() && model.syncText != "已同步")
+                        if (model.syncFailed)
                             Text(model.syncText, style = MaterialTheme.typography.bodySmall, color = colors.error)
                         SettingsDisclosure("账号管理", account) { account = !account }
                         if (account) {

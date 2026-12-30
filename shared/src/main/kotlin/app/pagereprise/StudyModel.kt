@@ -21,6 +21,16 @@ data class Editor(val draft: String = newId(), val card: String? = null, val sub
     val body: Body = Body(), val parents: List<String> = emptyList(), val back: Page = Page.HOME, val concept: Boolean = false)
 private data class LibrarySnapshot(val cards: List<Card>, val concepts: List<Concept>, val drafts: List<Draft>, val pending: Int)
 
+internal fun syncFailureMessage(failure: Exception): String {
+    val reason = when (failure) {
+        is javax.net.ssl.SSLException -> "无法建立安全连接，请检查网络、系统代理和证书。"
+        is java.net.SocketTimeoutException -> "连接超时，请检查网络后重试。"
+        is java.net.UnknownHostException, is java.net.SocketException -> "无法连接服务器，请检查网络和系统代理。"
+        else -> failure.localizedMessage?.takeIf { it.isNotBlank() } ?: "请稍后重试。"
+    }
+    return "同步失败 · " + reason
+}
+
 class StudyModel(private val platform: StudyPlatform, private val scope: CoroutineScope,
     private val reader: ImageTranscriber = DeepSeekReader()) {
     private val store = platform.store
@@ -93,6 +103,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     var ready by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
     var syncing by mutableStateOf(false); private set
+    var syncFailed by mutableStateOf(false); private set
     var syncText by mutableStateOf(""); private set
     var lastSync by mutableLongStateOf(0); private set
     var message by mutableStateOf<String?>(null)
@@ -220,6 +231,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
     fun sync() {
         val auth = session ?: return
         if (syncing) { again = true; return }
+        syncFailed = false
         syncing = true
         scope.launch {
             try {
@@ -241,7 +253,11 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
                     syncText = "已同步"
                 } while (again)
             } catch (failure: CancellationException) { throw failure }
-            catch (failure: Exception) { syncText = failure.localizedMessage ?: "同步未完成，请重试"; reload() }
+            catch (failure: Exception) {
+                syncFailed = true
+                syncText = syncFailureMessage(failure)
+                reload()
+            }
             finally { syncing = false }
         }
     }
@@ -695,7 +711,7 @@ class StudyModel(private val platform: StudyPlatform, private val scope: Corouti
         conceptReadingChoice = prefs.getLong(conceptChoicePreference, 0L) != 0L
         readingRevision++
         editor = Editor(); queue = emptyList(); selected = ""; restoreCancel()
-        syncText = ""; page = Page.HOME
+        syncFailed = false; syncText = ""; page = Page.HOME
         reload(); sync()
     }
     fun login(site: String, key: String, email: String, pass: String, invite: String) = perform {

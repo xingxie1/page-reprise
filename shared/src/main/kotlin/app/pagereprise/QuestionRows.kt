@@ -56,7 +56,7 @@ internal fun TodayColumns(today: LocalDate, modifier: Modifier, card: Card? = nu
             if (subject != null) SubjectMark(subject)
             Text(subject?.let(Subjects::name) ?: "科目", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
-        Text(card?.bookName ?: "题本", Modifier.width(86.dp), style = style, color = colors.onSurfaceVariant)
+        Box(Modifier.width(86.dp)) { BookLabel(card?.bookName ?: "题本", style, 86.dp, colors.onSurfaceVariant) }
         if (card == null) Text("复习时间", Modifier.width(112.dp), textAlign = TextAlign.End, style = style, color = colors.onSurfaceVariant)
         else DueTime(card, today, Modifier.width(112.dp))
     }

@@ -46,7 +46,7 @@ internal fun Home(model: StudyModel, rail: Boolean) {
         val keys = model.subjects.sortedBy { it == "politics" }
         val table: @Composable () -> Unit = {
             val colors = MaterialTheme.colorScheme
-            val cell = if (wide) 84.dp else 54.dp
+            val cell = if (wide) 84.dp else (maxWidth * .148f).coerceIn(48.dp, 64.dp)
             val style = MaterialTheme.typography.labelMedium.copy(color = colors.onSurfaceVariant)
             Column(Modifier.fillMaxWidth()) {
                 Text("我的错题本", Modifier.padding(vertical = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -54,7 +54,7 @@ internal fun Home(model: StudyModel, rail: Boolean) {
                     Text("科目", Modifier.weight(1f), style = style)
                     for (label in listOf("总题数", "普通本", "重点本")) {
                         Box(Modifier.width(cell).padding(end = 5.dp), contentAlignment = Alignment.CenterEnd) {
-                            Text(label, style = style)
+                            BookLabel(label, style, cell - 5.dp)
                         }
                     }
                 }
@@ -66,8 +66,11 @@ internal fun Home(model: StudyModel, rail: Boolean) {
                             .clip(shelfShape).clickable(role = Role.Button, onClickLabel = "打开" + name + "普通本") { model.openBook(key, false) },
                             verticalAlignment = Alignment.CenterVertically) {
                             SubjectMark(key)
-                            Text(name, Modifier.weight(1f).padding(start = if (wide) 11.dp else 5.dp),
-                                fontSize = if (wide) 15.sp else 14.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
+                            if (wide) Text(name, Modifier.weight(1f).padding(start = 11.dp),
+                                fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
+                            else BoxWithConstraints(Modifier.weight(1f).padding(start = 5.dp, end = 2.dp)) {
+                                BookLabel(name, MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), maxWidth)
+                            }
                             Box(Modifier.width(cell).padding(end = 5.dp), contentAlignment = Alignment.CenterEnd) {
                                 Text(if (model.waitingForLibrary) "—" else (counts[key] ?: 0).toString(),
                                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -95,6 +98,14 @@ internal fun Home(model: StudyModel, rail: Boolean) {
             verticalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 13.dp)) {
             if (!rail) item { DashboardTitle(model, false) }
             item { TodayPanel(model, wide) }
+            if (model.syncFailed) item {
+                TextButton(model::settings, Modifier.fillMaxWidth().testTag("sync-error"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("同步失败，当前显示本机记录", Modifier.weight(1f))
+                    Text("查看详情")
+                    ShelfIcon(ShelfGlyph.NEXT, Modifier.size(16.dp))
+                }
+            }
             if (wide) item {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap - 8.dp)) {
                     Box(Modifier.weight(1f)) { table() }
@@ -119,7 +130,7 @@ internal fun Home(model: StudyModel, rail: Boolean) {
                 val body = remember(draft.bodyJson) { Codec.json.fromJson(draft.bodyJson, Body::class.java) }
                 TextButton(onClick = { model.draft(draft) }) { Text("继续录入  ·  " + body.knowledgePoint.ifBlank { body.title }.ifBlank { "图片草稿" }.take(40)) }
             }
-            if (!rail || model.syncText.isNotBlank()) item {
+            if (!model.syncFailed && (!rail || model.syncText.isNotBlank())) item {
                 Text(if (model.session == null) "本机试用 · 登录后可选择迁入自己的云端题库。" else model.syncText.ifBlank { "上次同步 " + (model.lastSync.takeIf { it > 0 }?.let(StudyDays::date) ?: "尚未完成") },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -149,7 +160,7 @@ private fun TodayPanel(model: StudyModel, wide: Boolean) {
                             fontSize = if (wide) 66.sp else 46.sp, lineHeight = if (wide) 68.sp else 48.sp, fontWeight = FontWeight.SemiBold)
                         Text("道题待复习", Modifier.alignByBaseline(), fontSize = if (wide) 21.sp else 16.sp, fontWeight = FontWeight.Medium)
                     }
-                    if (unknown) Text("正在等候题库数据", style = MaterialTheme.typography.bodyMedium)
+                    if (unknown) Text(if (model.syncFailed) "尚未取得云端题库" else "正在等候题库数据", style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button({ if (due.isEmpty()) model.openConcepts() else model.startToday() }, enabled = !unknown && !model.busy,

@@ -53,12 +53,12 @@ internal fun SlidingTabs(labels: List<String>, selected: Int, turn: PageTurn, de
         drawLine(colors.primary, Offset(tab.left + 6.dp.toPx(), y), Offset(tab.right - 6.dp.toPx(), y), 2.dp.toPx())
     }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { index, label ->
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).selectable(index == active, role = Role.Tab) { onSelect(index) }
+            BoxWithConstraints(Modifier.weight(1f).heightIn(min = 48.dp).selectable(index == active, role = Role.Tab) { onSelect(index) }
                 .testTag(tag(index)).onPlaced { item ->
                     val pos = item.positionInParent()
                     bounds[index] = Rect(pos.x, pos.y, pos.x + item.size.width, pos.y + item.size.height)
                 }, contentAlignment = Alignment.Center) {
-                Text(label,
+                BookLabel(label, width = maxWidth,
                     color = if (active == index) colors.primary else colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge)
             }

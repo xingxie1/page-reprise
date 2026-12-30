@@ -54,8 +54,7 @@ internal fun LibrarySearch(model: StudyModel, close: () -> Unit) {
                 LaunchedEffect(focus) { focus.requestFocus() }
                 val found = matches
                 when {
-                    term.isEmpty() -> Text("可以搜索题干、知识点或来源", Modifier.padding(8.dp), color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
+                    term.isEmpty() -> Unit
                     found == null -> Text("正在搜索…", Modifier.padding(8.dp), color = colors.onSurfaceVariant)
                     found.questions.isEmpty() && found.concepts.isEmpty() ->
                         Text("没有匹配的错题或知识点", Modifier.padding(8.dp), color = colors.onSurfaceVariant)

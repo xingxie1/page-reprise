@@ -121,6 +121,13 @@ class NotebookTest {
         }
         screen.onNodeWithTag("choose-book:false").assertIsDisplayed().assertIsSelected()
         screen.onNodeWithTag("choose-book:true").assertIsDisplayed().assertIsNotSelected().performClick()
+        for (label in listOf("普通本", "重点本")) {
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            screen.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(1, layouts.single().lineCount)
+            assertFalse(layouts.single().didOverflowWidth)
+        }
         val heading = screen.onNodeWithTag("book-switcher")
         heading.performTouchInput { swipeRight() }
         screen.runOnIdle { assertEquals("english", model.subject); assertFalse(model.focus) }
@@ -210,11 +217,11 @@ class NotebookTest {
         screen.onNodeWithTag("folio-paper").assertIsDisplayed()
         screen.onNodeWithTag("book-directory").let { directory ->
             if (screen.onAllNodesWithTag("book-directory").fetchSemanticsNodes().isEmpty()) {
-                screen.onNodeWithTag("book-search").assertIsDisplayed()
+                screen.onNodeWithTag("book-search").assertIsDisplayed().assertTextEquals("")
             } else {
                 screen.onNodeWithTag("book-search").assertDoesNotExist()
                 directory.performClick()
-                screen.onNodeWithTag("book-search").assertIsDisplayed()
+                screen.onNodeWithTag("book-search").assertIsDisplayed().assertTextEquals("")
                 screen.onNodeWithText("返回题页").performClick()
                 screen.onNodeWithTag("folio-paper").assertIsDisplayed()
             }

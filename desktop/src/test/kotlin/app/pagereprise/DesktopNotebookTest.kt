@@ -162,6 +162,7 @@ class DesktopNotebookTest {
         ui.runOnIdle { assertEquals(photos.first(), model.viewedPhoto?.hash); model.closePhoto() }
         ui.onNodeWithTag("open-library").performClick()
         val search = ui.onNodeWithTag("concept-search")
+        search.assertTextEquals("").assertContentDescriptionEquals("搜索知识点、正文或来源")
         search.performTextReplacement("找不到的条目")
         ui.onNodeWithText("没有匹配的知识点").assertIsDisplayed()
         search.performTextReplacement("循环等待")
@@ -368,7 +369,9 @@ class DesktopNotebookTest {
         ui.runOnIdle { model.foreground() }
         ui.waitUntil(10000) { model.cards.size == 2 }
         ui.onNodeWithTag("open-search").performClick()
-        ui.onNodeWithTag("library-query").performTextInput("数列的极限")
+        ui.onNodeWithText("可以搜索题干、知识点或来源").assertDoesNotExist()
+        ui.onNodeWithTag("library-query").assertTextEquals("").assertContentDescriptionEquals("输入关键词、题号或科目")
+            .performTextInput("数列的极限")
         val result = ui.onNodeWithTag("search-card:" + target.id)
         ui.waitUntil(10000) { ui.onAllNodesWithTag("search-card:" + target.id).fetchSemanticsNodes().isNotEmpty() }
         result.performClick()

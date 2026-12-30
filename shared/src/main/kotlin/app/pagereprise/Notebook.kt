@@ -98,7 +98,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                             ShelfIcon(if (expanded) ShelfGlyph.CLOSE_RAIL else ShelfGlyph.OPEN_RAIL, color = colors.onSurfaceVariant)
                         } else IconButton(model::back, Modifier.semantics { contentDescription = "返回" }) { ShelfIcon(ShelfGlyph.BACK) }
                         SubjectPicker(model.subjects, model.subject, "book-subject", { model.openBook(it, page.focus) },
-                            small = !full, wrap = !wide, modifier = Modifier.widthIn(max = subjectWidth))
+                            small = !full, modifier = Modifier.widthIn(max = subjectWidth))
                         if (wide) VerticalDivider(Modifier.height(21.dp), color = colors.outlineVariant)
                         SlidingTabs(listOf("普通本", "重点本"), bookIndex, bookTurn, bookTurn.target, Modifier.width(122.dp).testTag("book-switcher"),
                             tag = { "choose-book:" + (it == 1) }, onSelect = { bookTurn.select(bookIndex, it) })
@@ -151,7 +151,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                             if (!wide) TextButton({ directory = true }, Modifier.testTag("book-directory")) {
                                 ShelfIcon(ShelfGlyph.LIST, Modifier.size(17.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (filter == BookFilter.ALL) "目录" else filter.label)
+                                BookActionLabel(if (filter == BookFilter.ALL) "目录" else filter.label)
                             }
                             else if (current != null) TextButton({ history = current.id }) {
                                 ShelfIcon(ShelfGlyph.HISTORY, Modifier.size(17.dp))
@@ -172,7 +172,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
                                 val due = current.due(page.today)
                                 Button({ if (current.conflict) model.detail(current) else model.start(!due, listOf(current)) },
                                     shape = actionShape, contentPadding = PaddingValues(horizontal = 9.dp), enabled = !model.busy) {
-                                    Text(if (current.conflict) "核对记录" else if (due) "复习此题" else "抽练此题", maxLines = 1)
+                                    BookActionLabel(if (current.conflict) "核对记录" else if (due) "复习此题" else "抽练此题")
                                 }
                             }
                         }
@@ -198,7 +198,7 @@ private fun NotebookPages(model: StudyModel, bookTurn: PageTurn, wide: Boolean, 
 
 @Composable
 private fun BookSearch(query: String, change: (String) -> Unit, modifier: Modifier = Modifier) {
-    SearchField(query, change, "搜索题号、知识点或题干", "book-search", modifier, showHint = false)
+    SearchField(query, change, "搜索题号、知识点或题干", "book-search", modifier)
 }
 
 @Composable

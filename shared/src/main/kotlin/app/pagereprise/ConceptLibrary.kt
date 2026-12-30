@@ -71,10 +71,9 @@ internal fun ConceptIndex(model: StudyModel, rows: List<Concept>, modifier: Modi
         }
     }
     Column(modifier.padding(horizontal = if (search == null) 13.dp else 0.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 15.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            if (search == null) Text("知识点目录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            else Text("${entries.size} 条", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-        }
+        if (search == null) Text("知识点目录", Modifier.padding(horizontal = 7.dp, vertical = 15.dp),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        else Spacer(Modifier.height(10.dp))
         LazyColumn(Modifier.fillMaxSize().testTag("concept-library"), state = list, contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (entries.isEmpty() && matchingDrafts.isEmpty() && search != null)
