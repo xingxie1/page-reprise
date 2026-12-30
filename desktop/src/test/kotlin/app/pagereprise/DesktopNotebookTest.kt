@@ -356,7 +356,7 @@ class DesktopNotebookTest {
         ui.onNodeWithTag("filter:已到期").performClick()
         search.assertTextContains("二重积分")
         ui.onNodeWithTag("choose-book:true").performClick()
-        search.assertTextEquals("搜索题号、知识点或题干", "")
+        search.assertTextEquals("").assertContentDescriptionEquals("搜索题号、知识点或题干")
         ui.onNodeWithTag("filter:全部").assertIsSelected()
     }
 
