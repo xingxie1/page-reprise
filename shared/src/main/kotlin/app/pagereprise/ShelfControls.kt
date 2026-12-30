@@ -23,7 +23,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -117,10 +116,9 @@ internal fun BookLabel(label: String, style: TextStyle, width: Dp, color: Color 
     val available = with(LocalDensity.current) { width.roundToPx() }
     val fitted = remember(measurer, label, style, available) {
         // Android's font scaling is nonlinear. Measure each candidate using the active typeface.
-        val bounds = Constraints(maxWidth = (available - 1).coerceAtLeast(1))
         var candidate = style
         while (candidate.fontSize.value > 5f && measurer.measure(label, candidate,
-                softWrap = false, maxLines = 1, constraints = bounds).didOverflowWidth) {
+                softWrap = false, maxLines = 1).multiParagraph.maxIntrinsicWidth > available - 1) {
             candidate = candidate.copy(fontSize = (candidate.fontSize.value - .5f).sp, letterSpacing = 0.sp)
         }
         candidate

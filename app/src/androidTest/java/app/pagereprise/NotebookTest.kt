@@ -125,8 +125,11 @@ class NotebookTest {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             screen.onNodeWithText(label, useUnmergedTree = true)
                 .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertEquals(1, layouts.single().lineCount)
-            assertFalse(layouts.single().didOverflowWidth)
+            val result = layouts.single()
+            assertEquals(1, result.lineCount)
+            assertEquals(label.length, result.getLineEnd(0, visibleEnd = true))
+            assertFalse(result.isLineEllipsized(0))
+            assertTrue(result.multiParagraph.maxIntrinsicWidth <= result.layoutInput.constraints.maxWidth)
         }
         val heading = screen.onNodeWithTag("book-switcher")
         heading.performTouchInput { swipeRight() }

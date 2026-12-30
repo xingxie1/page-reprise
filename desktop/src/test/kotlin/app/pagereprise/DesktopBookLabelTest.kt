@@ -34,10 +34,13 @@ class DesktopBookLabelTest {
         for (label in listOf("普通本", "重点本", "待核对", "总题数")) {
             val layouts = mutableListOf<TextLayoutResult>()
             ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertEquals(1, layouts.single().lineCount)
             val result = layouts.single()
-            assertFalse("$label at ${result.layoutInput.style.fontSize}, available ${result.size.width}, " +
-                "required ${result.multiParagraph.maxIntrinsicWidth}", result.didOverflowWidth)
+            assertEquals(1, result.lineCount)
+            assertEquals(label.length, result.getLineEnd(0, visibleEnd = true))
+            assertFalse(result.isLineEllipsized(0))
+            // Compare the actual text advance with the column, not the rounded glyph box.
+            assertTrue(result.multiParagraph.maxIntrinsicWidth <= result.layoutInput.constraints.maxWidth)
+            assertTrue(result.getLineRight(0) - result.getLineLeft(0) <= 43f)
         }
     }
 }
